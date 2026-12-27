@@ -640,7 +640,7 @@ On first launch with no files, write the demo recipes, slots, and profiles from 
 - "Add to My Recipes": creates a recipe from the item, using the first compatible model as the note. If a recipe with the same name exists, disable the button and show "Added".
 
 ### 11.4 Camera Profiles
-- Selecting a profile in the list updates the detail pane.
+- Selecting a profile in the list updates the detail pane. Profile rows use the same card/selection style as the Camera Transfer custom slot rows (accent border, `accent.soft` fill, 2 pt outer selected ring with 3 pt padding), but keep the profile row content size rather than expanding to fill the panel height; the list has 2 pt inset so borders/rings never clip.
 - Name: editable text field, saves on submit or focus loss. Must not be empty; reject with an inline message.
 - Model: picker of `CameraModel` cases, grouped by generation.
 - Firmware: free text, optional.

@@ -229,8 +229,9 @@ Shown on a control group that the current camera model does not support.
 - Grid: three equal columns, 14 pt gap.
 
 ### 4.12 Profile list item
-- Button-style row, 11–12 pt padding, 10 pt radius, 1 pt border.
-- Selected: accent border, `accent.soft`-tinted background.
+- Button-style row using the same card and selection style as the camera transfer slot row (section 4.13), sized to its own content: 10 pt radius, 1 pt solid border, 3 pt gap, and a 2 pt outer selection ring.
+- Selected: accent border, `accent.soft` background, 2 pt outer ring of `#F8E5DE`.
+- The list keeps 2 pt padding so card borders and selection rings are never clipped at the left/right edges.
 - Name (12 pt semibold) and model (10 pt secondary) stacked.
 - Trailing badge "Default" for the default profile: 9 pt, success color, `success.bg` background, `success.border` stroke.
 

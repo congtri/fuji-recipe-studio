@@ -65,6 +65,8 @@ struct CameraProfilesView: View {
                     )
                 }
             }
+            // Keep the card border and selected ring inside the scroll clip.
+            .padding(2)
         }
         .scrollIndicators(.hidden)
     }
@@ -103,6 +105,9 @@ private struct ProfileRow: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
+        // Matches the custom slot button style (inner accent border plus outer
+        // selected ring), sized to the profile row's own content.
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         Button {
             appState.selectProfile(profile.id)
         } label: {
@@ -131,18 +136,21 @@ private struct ProfileRow: View {
                         .fixedSize()
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 11)
-            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isSelected ? Color.accentSoft.opacity(0.9) : Color.bgPanel)
+                shape.fill(isSelected ? Color.accentSoft : Color.bgPanel)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(isSelected ? Color.accent : Color.line, lineWidth: 1)
+                shape.strokeBorder(isSelected ? Color.accent : Color.line, lineWidth: 1)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .padding(3)
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(isSelected ? Color.selectedRing : Color.clear, lineWidth: 2)
+            )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(accessibilityLabel))
