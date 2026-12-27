@@ -45,18 +45,8 @@ enum AppCursors {
     }
 }
 
-/// Dotted underline shown below labels that have an explanation.
-struct DottedUnderline: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: 0, y: rect.midY))
-        path.addLine(to: CGPoint(x: rect.width, y: rect.midY))
-        return path
-    }
-}
-
-/// Label with a dotted underline that shows a floating explanation bubble on
-/// hover (after a short delay) and immediately on keyboard focus.
+/// Label that shows a floating explanation bubble on hover (after a short
+/// delay) and immediately on keyboard focus.
 struct TooltipLabel: View {
     let text: String
     let tooltipKey: String
@@ -77,14 +67,6 @@ struct TooltipLabel: View {
             .foregroundStyle(color)
             .lineLimit(1)
             .minimumScaleFactor(0.55)
-            .overlay(alignment: .bottom) {
-                if appState.settings.showTooltips {
-                    DottedUnderline()
-                        .stroke(Color.underline, style: StrokeStyle(lineWidth: 1, lineCap: .butt, dash: [1.5, 2.2]))
-                        .frame(height: 1)
-                        .offset(y: 3)
-                }
-            }
             .background(
                 GeometryReader { proxy in
                     Color.clear

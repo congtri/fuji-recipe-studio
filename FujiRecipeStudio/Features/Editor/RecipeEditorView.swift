@@ -295,7 +295,7 @@ private struct RecipeSettingsPanel: View {
             repeating: GridItem(.flexible(minimum: 0, maximum: .infinity), spacing: compact ? 10 : 14, alignment: .top),
             count: RecipeEditorLayout.pickerColumnCount
         )
-        return LazyVGrid(columns: columns, alignment: .leading, spacing: compact ? 7 : 11) {
+        return LazyVGrid(columns: columns, alignment: .leading, spacing: compact ? 10 : 11) {
             ForEach(ParameterKey.gridKeys, id: \.self) { key in
                 ParameterPickerView(key: key)
             }

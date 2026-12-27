@@ -76,7 +76,6 @@ struct ToolbarTitleView: View {
                     .foregroundStyle(Color.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(maxWidth: 240, alignment: .leading)
                     .accessibilityLabel(Text(L("toolbar.recipeName")))
                     .accessibilityValue(Text(appState.currentRecipe.name))
                     .accessibilityIdentifier("toolbar.recipeName")

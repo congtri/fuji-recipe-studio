@@ -212,7 +212,7 @@ Shown on a control group that the current camera model does not support.
 - Use a custom floating bubble, not the system `.help()` tooltip, to match the mockup: dark background `#20242B`, white 11 pt text, 8 pt × 11 pt padding, 8 pt corner radius, maximum width 280 pt, soft shadow.
 - Position: 8 pt below the label. Flip above when there is no room below. Keep inside the window with an 8 pt margin.
 - Ignore mouse events on the bubble itself.
-- Labels that can be explained show a dotted underline (1 pt, `#C3C9D2`) so users can discover them. The cursor over a labeled item is the help cursor.
+- Labels that can be explained do not show a dotted underline anywhere in the editor (Recipe settings and WB Shift); the help cursor over the label signals the hover tooltip, and keyboard focus still opens it.
 
 ### 4.10 Table (My Recipes)
 - Native-style table, but drawn with `Table` (SwiftUI) or `NSTableView` with these columns: Name, Film Simulation, Camera, Updated, and an actions column.
@@ -297,7 +297,7 @@ Each slider and dropdown has its label and current value on the same row above t
 
 Panel body padding: 10–15 pt top, 16–18 pt sides, 12–18 pt bottom, depending on window height (unchanged by `Spacing.area`).
 
-**Short windows (height ≤ 960 pt):** reduce group spacing to 7 pt and reduce slider and dropdown padding; never add scrolling. On windows **shorter than 860 pt**, the WB Shift panel body uses 10 pt top, 16 pt side and 12 pt bottom padding, and the WB Shift pad side length is `min(200 pt, 20% of window height)`. On taller windows the WB Shift pad keeps the section 4.5 rule `min(220 pt, 22% of window height)`. The WB Shift axis labels B / Y / C / R stay outside the pad frame at every size. If the shared spacing frees space, leave it empty rather than enlarging controls.
+**Short windows (height ≤ 960 pt):** reduce slider row spacing to 5 pt and dropdown grid row spacing to 10 pt (11 pt on taller windows), and reduce slider and dropdown padding; never add scrolling. On windows **shorter than 860 pt**, the WB Shift panel body uses 10 pt top, 16 pt side and 12 pt bottom padding, and the WB Shift pad side length is `min(200 pt, 20% of window height)`. On taller windows the WB Shift pad keeps the section 4.5 rule `min(220 pt, 22% of window height)`. The WB Shift axis labels B / Y / C / R stay outside the pad frame at every size. If the shared spacing frees space, leave it empty rather than enlarging controls.
 
 ### 5.2 My Recipes
 - One panel filling the content area inside the `Spacing.area` outer padding. Header: title "My Recipes", hint "All your recipes", and a prominent "+ New recipe" button.

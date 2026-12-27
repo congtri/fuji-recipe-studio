@@ -552,6 +552,7 @@ Implementation notes:
 - Content outer padding and inter-panel gaps are both `Spacing.area`; recompute column widths (for example the editor split and Camera Profiles detail width) from the remaining width after the token padding and gap.
 - Size the WB pad to `min(220, 0.22 × window height)` on windows at least 860 pt tall; keep it square and lay it out on a `padSize + 44 pt` stage (22 pt margin on each side) so the B/Y/C/R labels stay outside the frame at every size.
 - On windows shorter than 860 pt, the WB Shift body uses 10 pt top, 16 pt leading/trailing and 12 pt bottom padding, and the WB pad side length becomes `min(200, 0.20 × window height)`.
+- Editor labels (Recipe settings and WB Shift panels) are plain text with no dotted tooltip underline; hover and keyboard tooltips still work. The picker grid uses 10 pt row spacing on compact-height windows (height ≤ 960 pt) and 11 pt otherwise, measured from a dropdown's bottom edge to the next row's label. The "● Unsaved changes" label sits immediately after the recipe name (10 pt spacing), not at a fixed column.
 - Preview minimum height 200 pt; it takes the remaining height.
 - Settings panels use `VStack` with `.frame(maxHeight: .infinity)` and no `ScrollView`; all screens must fit without scrolling at 1920×1080, 1440×900 and 1280×800 in English and Vietnamese.
 
