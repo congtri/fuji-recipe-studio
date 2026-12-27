@@ -5,275 +5,242 @@ struct CameraProfilesView: View {
 
     var body: some View {
         let compact = appState.isCompactHeight
-        let outer: CGFloat = appState.areaSpacing
+        let outer = appState.areaSpacing
 
         PanelView(
             title: L("profiles.title"),
             hint: L("profiles.hint"),
             compact: compact,
-            trailing: AnyView(
-                Button {
-                    appState.addProfile()
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 10, weight: .bold))
-                        Text(L("profiles.new"))
-                    }
-                }
-                .buttonStyle(.appBordered)
-                .accessibilityIdentifier("profiles.new")
-            ),
-            footer: AnyView(footer),
-            contentPadding: EdgeInsets(top: compact ? 8 : 12, leading: 17, bottom: compact ? 10 : 14, trailing: 17),
-            footerPadding: EdgeInsets(top: 10, leading: 17, bottom: 11, trailing: 17)
+            trailing: AnyView(connectionPill),
+            contentPadding: EdgeInsets(top: compact ? 10 : 14, leading: 18, bottom: compact ? 10 : 14, trailing: 18)
         ) {
-            GeometryReader { geometry in
-                let gap: CGFloat = appState.areaSpacing
-                let listWidth: CGFloat = min(300, max(220, geometry.size.width * 0.32))
-                let detailWidth = max(0, geometry.size.width - listWidth - gap)
-                HStack(alignment: .top, spacing: gap) {
-                    profileList
-                        .frame(width: listWidth)
-                    if let profile = appState.selectedProfile {
-                        ProfileDetailEditor(profile: profile, compact: compact)
-                            .id(profile.id)
-                            .frame(width: detailWidth)
-                    } else {
-                        Text(L("profiles.empty"))
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.textSecondary)
-                            .frame(width: detailWidth, alignment: .leading)
-                    }
-                }
-                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
-            }
+            content
         }
         .padding(outer)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.bgApp)
     }
 
-    private var profileList: some View {
-        ScrollView(.vertical) {
-            LazyVStack(spacing: 8) {
-                ForEach(Array(appState.profiles.enumerated()), id: \.element.id) { index, profile in
-                    ProfileRow(
-                        profile: profile,
-                        isSelected: appState.selectedProfile?.id == profile.id,
-                        index: index
-                    )
-                }
-            }
-            // Keep the card border and selected ring inside the scroll clip.
-            .padding(2)
+    // MARK: Header status
+
+    @ViewBuilder
+    private var connectionPill: some View {
+        switch appState.connectionState {
+        case .connected(let model):
+            StatusPill(text: LF("connection.connectedFormat", model.displayName), kind: .success)
+                .accessibilityIdentifier("profiles.connectionPill")
+        case .connecting:
+            StatusPill(text: L("connection.connecting"), kind: .neutral)
+                .accessibilityIdentifier("profiles.connectionPill")
+        case .disconnecting:
+            StatusPill(text: L("connection.disconnecting"), kind: .neutral)
+                .accessibilityIdentifier("profiles.connectionPill")
+        case .notConnected:
+            StatusPill(text: L("connection.notConnected"), kind: .neutral)
+                .accessibilityIdentifier("profiles.connectionPill")
+        case .failed(let message):
+            StatusPill(text: L("connection.failed"), kind: .danger, helpText: message)
+                .accessibilityIdentifier("profiles.connectionPill")
         }
-        .scrollIndicators(.hidden)
     }
 
-    private var footer: some View {
-        HStack(spacing: 8) {
-            Spacer(minLength: 0)
-            if let profile = appState.selectedProfile {
-                Button {
-                    appState.requestDeleteProfile(profile)
-                } label: {
-                    Text(L("profiles.delete"))
-                }
-                .buttonStyle(.appBordered)
-                .disabled(appState.profiles.count <= 1)
-                .accessibilityIdentifier("profiles.delete")
+    // MARK: Connection states
 
-                Button {
-                    appState.setDefaultProfile(profile.id)
-                } label: {
-                    Text(profile.isDefault ? L("profiles.defaultProfileButton") : L("profiles.setDefault"))
-                }
-                .buttonStyle(.appProminent)
-                .disabled(profile.isDefault)
-                .accessibilityIdentifier("profiles.setDefault")
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .trailing)
-    }
-}
-
-private struct ProfileRow: View {
-    let profile: CameraProfile
-    let isSelected: Bool
-    let index: Int
-    @Environment(AppState.self) private var appState
-
-    var body: some View {
-        // Matches the custom slot button style (inner accent border plus outer
-        // selected ring), sized to the profile row's own content.
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        Button {
-            appState.selectProfile(profile.id)
-        } label: {
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(profile.name)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Text(profile.model.displayName)
-                        .font(.system(size: 10, weight: .regular))
-                        .foregroundStyle(Color.textSecondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                if profile.isDefault {
-                    Text(L("profiles.defaultBadge"))
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(Color.success)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule(style: .continuous).fill(Color.successBg))
-                        .overlay(Capsule(style: .continuous).stroke(Color.successBorder, lineWidth: 1))
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-            }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                shape.fill(isSelected ? Color.accentSoft : Color.bgPanel)
+    @ViewBuilder
+    private var content: some View {
+        switch appState.connectionState {
+        case .notConnected:
+            messageState(
+                icon: "camera",
+                iconColor: Color.accent,
+                title: L("profiles.empty.title"),
+                message: L("profiles.empty.message"),
+                identifier: "profiles.emptyState"
             )
-            .overlay(
-                shape.strokeBorder(isSelected ? Color.accent : Color.line, lineWidth: 1)
+        case .connecting:
+            loadingState(title: L("profiles.state.connecting"), identifier: "profiles.connectingState")
+        case .disconnecting:
+            loadingState(title: L("connection.disconnecting"), identifier: "profiles.disconnectingState")
+        case .failed(let message):
+            errorState(
+                title: L("profiles.error.title"),
+                message: message,
+                actionTitle: L("connection.action.connect"),
+                actionIdentifier: "profiles.connectButton",
+                identifier: "profiles.failedState",
+                action: { appState.connectCamera() }
             )
-            .padding(3)
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(isSelected ? Color.selectedRing : Color.clear, lineWidth: 2)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(accessibilityLabel))
-        .accessibilityValue(Text(isSelected ? L("common.selected") : ""))
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityIdentifier("profiles.row.\(index)")
-    }
-
-    private var accessibilityLabel: String {
-        var parts = [profile.name, profile.model.displayName]
-        if profile.isDefault { parts.append(L("profiles.defaultBadge")) }
-        return parts.joined(separator: ", ")
-    }
-}
-
-private struct ProfileDetailEditor: View {
-    let profile: CameraProfile
-    let compact: Bool
-    @Environment(AppState.self) private var appState
-
-    @State private var nameDraft: String
-    @State private var firmwareDraft: String
-    @State private var nameError = false
-
-    init(profile: CameraProfile, compact: Bool) {
-        self.profile = profile
-        self.compact = compact
-        _nameDraft = State(initialValue: profile.name)
-        _firmwareDraft = State(initialValue: profile.firmwareVersion)
-    }
-
-    private var modelOptions: [PopUpOption] {
-        CameraGeneration.allCases.flatMap { generation in
-            generation.models.map { model in
-                PopUpOption(
-                    id: model.rawValue,
-                    title: "\(model.displayName) — \(generation.groupName)",
-                    groupTitle: generation.groupName
-                )
-            }
+        case .connected:
+            connectedContent
         }
     }
 
-    private var modelBinding: Binding<String> {
-        Binding(
-            get: { profile.model.rawValue },
-            set: { raw in
-                if let model = CameraModel(rawValue: raw) {
-                    appState.setProfileModel(profile.id, to: model)
-                }
-            }
-        )
-    }
-
-    var body: some View {
-        let rows = SupportRules.featureRows(for: profile.model.generation)
-
-        VStack(alignment: .leading, spacing: compact ? 9 : 12) {
-            fieldGroup(labelKey: "profiles.field.name") {
-                FormTextField(
-                    placeholder: L("profiles.field.namePlaceholder"),
-                    text: $nameDraft,
-                    identifier: "profiles.nameField",
-                    accessibilityLabel: L("profiles.field.name"),
-                    onSubmit: commitName
-                )
-                if nameError {
-                    Text(L("profiles.nameError"))
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(Color.danger)
-                        .accessibilityIdentifier("profiles.nameError")
-                }
-            }
-
-            fieldGroup(labelKey: "profiles.field.model") {
-                PopUpPicker(
-                    options: modelOptions,
-                    selection: modelBinding,
-                    height: 28,
-                    accessibilityLabel: L("profiles.field.model"),
-                    accessibilityIdentifier: "profiles.modelPicker"
-                )
-            }
-
-            fieldGroup(labelKey: "profiles.field.firmware") {
-                FormTextField(
-                    placeholder: L("profiles.firmwarePlaceholder"),
-                    text: $firmwareDraft,
-                    identifier: "profiles.firmwareField",
-                    accessibilityLabel: L("profiles.field.firmware"),
-                    onSubmit: commitFirmware
-                )
-            }
-
-            fieldGroup(labelKey: "profiles.backup.section") {
-                VStack(alignment: .leading, spacing: 5) {
-                    Button {
-                        appState.backupSettingsToProfile(profile.id)
-                    } label: {
-                        HStack(spacing: 5) {
-                            if appState.backingUpProfileID == profile.id {
-                                ProgressView()
-                                    .controlSize(.mini)
-                            } else {
-                                Image(systemName: "arrow.down.circle")
-                                    .font(.system(size: 10, weight: .semibold))
-                            }
-                            Text(L(appState.backingUpProfileID == profile.id ? "profiles.backup.inProgressButton" : "profiles.backup.button"))
-                        }
+    @ViewBuilder
+    private var connectedContent: some View {
+        if let info = appState.cameraInfo {
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: appState.areaSpacing) {
+                    cameraHeader(info)
+                    HStack(alignment: .top, spacing: appState.areaSpacing) {
+                        deviceInfoCard(info)
+                            .frame(maxWidth: .infinity, alignment: .top)
+                        supportedSettingsCard(for: info.model)
+                            .frame(maxWidth: .infinity, alignment: .top)
                     }
-                    .buttonStyle(.appBordered)
-                    .disabled(!appState.canBackupProfile(profile))
-                    .help(L("profiles.backup.help"))
-                    .accessibilityIdentifier("profiles.backupButton")
-
-                    Text(backupStatusText(for: profile))
-                        .font(.system(size: 10, weight: .regular))
-                        .foregroundStyle(appState.profileBackupStatusIsError ? Color.danger : Color.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("profiles.backupStatus")
+                    if let profile = appState.connectedCameraProfile {
+                        backupCard(profile: profile)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollIndicators(.hidden)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else if appState.isLoadingCameraData {
+            loadingState(title: L("profiles.state.loading"), identifier: "profiles.loadingState")
+        } else {
+            errorState(
+                title: L("profiles.error.infoTitle"),
+                message: appState.cameraInfoError ?? L("profiles.info.unavailableMessage"),
+                actionTitle: L("profiles.action.retry"),
+                actionIdentifier: "profiles.retryButton",
+                identifier: "profiles.infoErrorState",
+                action: { appState.retryCameraDataLoad() }
+            )
+        }
+    }
 
+    // MARK: State placeholders
+
+    private func messageState(
+        icon: String,
+        iconColor: Color,
+        title: String,
+        message: String,
+        identifier: String
+    ) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 34, weight: .regular))
+                .foregroundStyle(iconColor)
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.textPrimary)
+            Text(message)
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(Color.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 420)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func loadingState(title: String, identifier: String) -> some View {
+        VStack(spacing: 10) {
+            ProgressView()
+                .controlSize(.regular)
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Color.textSecondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func errorState(
+        title: String,
+        message: String,
+        actionTitle: String,
+        actionIdentifier: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 30, weight: .regular))
+                .foregroundStyle(Color.danger)
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.textPrimary)
+            Text(message)
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(Color.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 460)
+            Button(actionTitle, action: action)
+                .buttonStyle(.appBordered)
+                .accessibilityIdentifier(actionIdentifier)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(identifier)
+    }
+
+    // MARK: Connected camera cards
+
+    private func cameraHeader(_ info: CameraInformation) -> some View {
+        HStack(spacing: 16) {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.accent)
+                .frame(width: 64, height: 64)
+                .overlay(
+                    Image(systemName: "camera")
+                        .font(.system(size: 28, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                )
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(displayValue(info.name))
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityIdentifier("profiles.cameraName")
+                Text(displayValue(info.series))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.textSecondary)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("profiles.cameraSeries")
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardShape.fill(Color.bgApp))
+        .overlay(cardShape.stroke(Color.line, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("profiles.cameraHeader")
+    }
+
+    private func deviceInfoCard(_ info: CameraInformation) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle(L("profiles.section.device"))
+            infoRow(label: L("profiles.info.name"), value: displayValue(info.name), identifier: "profiles.info.name")
+            infoRow(label: L("profiles.field.model"), value: displayValue(info.model.displayName), identifier: "profiles.info.model")
+            infoRow(label: L("profiles.info.series"), value: displayValue(info.series), identifier: "profiles.info.series")
+            infoRow(label: L("profiles.field.firmware"), value: displayValue(info.firmwareVersion), identifier: "profiles.info.firmware")
+            infoRow(label: L("profiles.info.serial"), value: displayValue(info.serialNumber), identifier: "profiles.info.serial")
+            infoRow(label: L("profiles.info.connection"), value: displayValue(info.interfaceType), identifier: "profiles.info.connection", showDivider: false)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardShape.fill(Color.bgApp))
+        .overlay(cardShape.stroke(Color.line, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("profiles.deviceInfo")
+    }
+
+    private func supportedSettingsCard(for model: CameraModel) -> some View {
+        let rows = SupportRules.featureRows(for: model.generation)
+        return VStack(alignment: .leading, spacing: 0) {
+            sectionTitle(L("profiles.section.settings"))
             HStack(alignment: .top, spacing: 24) {
                 FeatureList(
                     title: L("profiles.supported"),
@@ -288,23 +255,98 @@ private struct ProfileDetailEditor: View {
                     identifier: "profiles.unsupportedList"
                 )
             }
-            .padding(.top, compact ? 4 : 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onChange(of: nameDraft) { _, newValue in
-            if nameError, !newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                nameError = false
+        .background(cardShape.fill(Color.bgApp))
+        .overlay(cardShape.stroke(Color.line, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("profiles.supportedSettings")
+    }
+
+    private func backupCard(profile: CameraProfile) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionTitle(L("profiles.backup.section"))
+            Button {
+                appState.backupSettingsToProfile(profile.id)
+            } label: {
+                HStack(spacing: 5) {
+                    if appState.backingUpProfileID == profile.id {
+                        ProgressView()
+                            .controlSize(.mini)
+                    } else {
+                        Image(systemName: "arrow.down.circle")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    Text(L(appState.backingUpProfileID == profile.id ? "profiles.backup.inProgressButton" : "profiles.backup.button"))
+                }
+            }
+            .buttonStyle(.appBordered)
+            .disabled(!appState.canBackupProfile(profile))
+            .help(L("profiles.backup.help"))
+            .accessibilityIdentifier("profiles.backupButton")
+
+            Text(backupStatusText(for: profile))
+                .font(.system(size: 10, weight: .regular))
+                .foregroundStyle(appState.profileBackupStatusIsError ? Color.danger : Color.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("profiles.backupStatus")
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardShape.fill(Color.bgApp))
+        .overlay(cardShape.stroke(Color.line, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("profiles.backupCard")
+    }
+
+    // MARK: Helpers
+
+    private var cardShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Color.textPrimary)
+            .padding(.bottom, 6)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func infoRow(
+        label: String,
+        value: String,
+        identifier: String,
+        showDivider: Bool = true
+    ) -> some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(label)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(Color.textSecondary)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text(value)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.textPrimary)
+                    .multilineTextAlignment(.trailing)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier(identifier)
+            }
+            .padding(.vertical, 8)
+            if showDivider {
+                Rectangle()
+                    .fill(Color.lineSoft)
+                    .frame(height: 1)
             }
         }
     }
 
-    private func fieldGroup<Content: View>(labelKey: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(L(labelKey))
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.textPrimary)
-            content()
-        }
+    private func displayValue(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? L("profiles.info.unavailable") : trimmed
     }
 
     private func backupStatusText(for profile: CameraProfile) -> String {
@@ -317,30 +359,7 @@ private struct ProfileDetailEditor: View {
         if let backup = profile.backup {
             return backup.summary
         }
-        guard let connected = appState.connectedModel else {
-            return L("profiles.backup.notConnected")
-        }
-        if profile.model != connected {
-            return LF("profiles.backup.modelMismatch", profile.model.displayName, connected.displayName)
-        }
         return L("profiles.backup.none")
-    }
-
-    private func commitName() {
-        let trimmed = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            nameError = true
-            return
-        }
-        nameError = false
-        nameDraft = trimmed
-        appState.renameProfile(profile.id, to: trimmed)
-    }
-
-    private func commitFirmware() {
-        let trimmed = firmwareDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        firmwareDraft = trimmed
-        appState.setProfileFirmware(profile.id, to: trimmed)
     }
 }
 
@@ -356,7 +375,7 @@ private struct FeatureList: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Color.textPrimary)
                 .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: compactSpacing) {
+            VStack(alignment: .leading, spacing: 4) {
                 ForEach(keys, id: \.self) { key in
                     HStack(alignment: .firstTextBaseline, spacing: 7) {
                         Circle()
@@ -375,6 +394,4 @@ private struct FeatureList: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
     }
-
-    private var compactSpacing: CGFloat { 4 }
 }

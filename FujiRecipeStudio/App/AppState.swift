@@ -149,6 +149,12 @@ final class AppState {
     var transferStatus: String?
     var transferStatusIsError: Bool = false
     var isReadingCameraSlots: Bool = false
+    var isLoadingCameraData: Bool = false
+    var cameraInfo: CameraInformation?
+    var cameraInfoError: String?
+    var cameraColorTemperatureCapabilities: ColorTemperatureCapabilities?
+    /// Live progress of an in-flight recipe write, shown by Camera Transfer.
+    var transferProgress: CameraWriteProgress?
 
     // Connection (reported by the transport, never by the editor menu)
     var connectionState: CameraConnectionState = .notConnected
@@ -182,6 +188,8 @@ final class AppState {
     @ObservationIgnored var undoManager: UndoManager?
     @ObservationIgnored private var coalescer = UndoCoalescer()
     @ObservationIgnored private var connectionTask: Task<Void, Never>?
+    @ObservationIgnored private var cameraLoadTask: Task<Void, Never>?
+    @ObservationIgnored private var cameraLoadID: UUID?
     @ObservationIgnored private var saveTasks: [String: Task<Void, Never>] = [:]
     /// Assets matching `savedSnapshot`, restored by `revert()`.
     @ObservationIgnored private var savedAssetsSnapshot: RecipeAssets
@@ -371,6 +379,16 @@ final class AppState {
 
     var isConnected: Bool { connectedModel != nil }
 
+    /// Kelvin capability used by the editor and write plan. A connected
+    /// camera's reported capability wins; otherwise the selected model's
+    /// documented fallback applies.
+    var colorTemperatureCapabilities: ColorTemperatureCapabilities {
+        if isConnected, let cameraColorTemperatureCapabilities {
+            return cameraColorTemperatureCapabilities
+        }
+        return cameraModel.colorTemperatureCapabilities
+    }
+
     var usedSlotCount: Int { slots.filter { !$0.isEmpty }.count }
 
     var selectedProfile: CameraProfile? {
@@ -515,6 +533,19 @@ final class AppState {
 
     func setWBShift(r: Int, b: Int) {
         setParameter(.wbShift, to: .wbShift(r: min(max(r, -9), 9), b: min(max(b, -9), 9)))
+    }
+
+    /// Sets manual Color Temperature WB. The value snaps to the closest
+    /// settable Kelvin value for the effective camera capabilities.
+    func setWhiteBalanceKelvin(_ kelvin: Int) {
+        let capabilities = colorTemperatureCapabilities
+        let value = capabilities.isSupported
+            ? capabilities.nearest(to: kelvin)
+            : min(
+                max(kelvin, ColorTemperatureCapabilities.minimumKelvin),
+                ColorTemperatureCapabilities.maximumKelvin
+            )
+        setParameter(.whiteBalanceKelvin, to: .whiteBalanceKelvin(value))
     }
 
     func nudgeWBShift(dr: Int, db: Int, step: Int = 1) {
@@ -1289,7 +1320,7 @@ final class AppState {
     /// any setting to the camera (only the camera mode is switched temporarily
     /// and restored by the transport).
     func readCameraSlots() {
-        guard !isReadingCameraSlots else { return }
+        guard !isReadingCameraSlots, !isLoadingCameraData else { return }
         guard isConnected else {
             transferStatus = L("error.notConnected")
             transferStatusIsError = true
@@ -1358,6 +1389,10 @@ final class AppState {
         guard slots.indices.contains(index) else {
             throw CameraTransportError.slotOutOfRange(index)
         }
+        transferStatus = nil
+        transferStatusIsError = false
+        transferProgress = nil
+        defer { transferProgress = nil }
         do {
             let plan = try RecipeWriter.plan(for: currentRecipe, generation: editorGeneration)
             let snapshot = SlotRecipe(
@@ -1366,7 +1401,11 @@ final class AppState {
                 writtenAt: Date(),
                 parameters: plan.sanitizedParameters
             )
-            let result = try await transport.write(snapshot, to: index, model: cameraModel)
+            let result = try await transport.write(snapshot, to: index, model: cameraModel) { [weak self] phase in
+                await MainActor.run {
+                    self?.transferProgress = phase
+                }
+            }
             slots[index] = CameraSlot(index: index, recipe: snapshot)
             var status = LF("transfer.wroteFormat", snapshot.name, result.writtenEntryKeys.count, index + 1)
             if !result.skippedEntryKeys.isEmpty {
@@ -1376,6 +1415,14 @@ final class AppState {
                     .map { L($0.labelKey) }
                     .joined(separator: ", ")
                 status += " " + LF("transfer.cameraSkippedFormat", names)
+            }
+            switch result.kelvinVerification {
+            case .verified(let requested, _):
+                status += " " + LF("transfer.kelvinVerifiedFormat", ParameterFormatter.kelvin(requested))
+            case .appliedUnverified(let requested):
+                status += " " + LF("transfer.kelvinAppliedUnverifiedFormat", ParameterFormatter.kelvin(requested))
+            case nil:
+                break
             }
             transferStatus = status
             transferStatusIsError = false
@@ -1684,6 +1731,11 @@ final class AppState {
     /// Stops the camera connection and finalizes the SDK. Best-effort when the
     /// app quits.
     func shutdownTransport() async {
+        cancelCameraDataLoad()
+        cameraInfo = nil
+        cameraInfoError = nil
+        cameraColorTemperatureCapabilities = nil
+        transferProgress = nil
         connectionTask?.cancel()
         connectionTask = nil
         await transport.disconnect()
@@ -1695,14 +1747,103 @@ final class AppState {
             profileBackupStatusIsError = false
         }
         connectionState = state
-        if case .connected(let model) = state, settings.autoSelectProfileOnConnect {
-            if let match = profiles.first(where: { $0.model == model }) ?? profiles.first(where: { $0.isDefault }) ?? profiles.first,
-               selectedProfileID != match.id {
-                selectedProfileID = match.id
-                profileBackupStatus = nil
-                profileBackupStatusIsError = false
+        switch state {
+        case .connected(let model):
+            if settings.autoSelectProfileOnConnect {
+                if let match = profiles.first(where: { $0.model == model }) ?? profiles.first(where: { $0.isDefault }) ?? profiles.first,
+                   selectedProfileID != match.id {
+                    selectedProfileID = match.id
+                    profileBackupStatus = nil
+                    profileBackupStatusIsError = false
+                }
             }
+            startCameraDataLoad()
+        case .notConnected, .failed, .connecting, .disconnecting:
+            cancelCameraDataLoad()
+            cameraInfo = nil
+            cameraInfoError = nil
+            cameraColorTemperatureCapabilities = nil
         }
+    }
+
+    /// Retry loading camera information and slots after an error.
+    func retryCameraDataLoad() {
+        guard isConnected, !isLoadingCameraData else { return }
+        startCameraDataLoad()
+    }
+
+    /// Profile matching the connected camera model (used to store backups).
+    var connectedCameraProfile: CameraProfile? {
+        guard let model = connectedModel else { return nil }
+        if let selected = selectedProfile, selected.model == model { return selected }
+        return profiles.first(where: { $0.model == model })
+    }
+
+    /// Loads camera information and all C1–C7 slots as soon as a camera is
+    /// connected. Read-only; updates the UI as each piece becomes available.
+    private func startCameraDataLoad() {
+        cameraLoadTask?.cancel()
+        cameraLoadTask = nil
+        cameraInfo = nil
+        cameraInfoError = nil
+        cameraColorTemperatureCapabilities = nil
+        let transport = self.transport
+        let loadID = UUID()
+        cameraLoadID = loadID
+        isLoadingCameraData = true
+        cameraLoadTask = Task { [weak self] in
+            // Camera information is quick; show it as soon as it arrives.
+            do {
+                let info = try await transport.readCameraInformation()
+                try Task.checkCancellation()
+                guard let self, self.cameraLoadID == loadID, self.isConnected else { return }
+                self.cameraInfo = info
+                self.cameraInfoError = nil
+            } catch is CancellationError {
+                return
+            } catch {
+                guard let self, self.cameraLoadID == loadID, self.isConnected else { return }
+                self.cameraInfoError = Self.message(for: error)
+            }
+
+            // Query Kelvin capabilities separately so a capability error does
+            // not hide camera information or block slot loading.
+            do {
+                let capabilities = try await transport.readColorTemperatureCapabilities()
+                try Task.checkCancellation()
+                guard let self, self.cameraLoadID == loadID, self.isConnected else { return }
+                self.cameraColorTemperatureCapabilities = capabilities
+            } catch is CancellationError {
+                return
+            } catch {
+                // Fall back to the selected model's documented capability.
+            }
+
+            do {
+                let read = try await transport.readSlots()
+                try Task.checkCancellation()
+                guard let self, self.cameraLoadID == loadID, self.isConnected else { return }
+                self.slots = CameraSlot.normalized(read)
+                self.scheduleSaveSlots()
+            } catch is CancellationError {
+                return
+            } catch {
+                // Keep locally stored slots; the manual Read button reports errors.
+            }
+
+            guard let self, self.cameraLoadID == loadID else { return }
+            self.isLoadingCameraData = false
+            self.cameraLoadTask = nil
+        }
+    }
+
+    private func cancelCameraDataLoad() {
+        cameraLoadTask?.cancel()
+        cameraLoadTask = nil
+        cameraLoadID = nil
+        isLoadingCameraData = false
+        cameraInfoError = nil
+        cameraColorTemperatureCapabilities = nil
     }
 
     // MARK: Persistence (debounced 500 ms)

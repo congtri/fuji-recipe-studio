@@ -11,6 +11,10 @@ enum FujifilmSDK {
         static let pc = 0x0002       // XSDK_PRIORITY_PC
     }
 
+    enum WB {
+        static let colorTemperature = 0x8007 // XSDK_WB_COLORTEMP
+    }
+
     enum Mode {
         static let stillC0 = 0x0001  // XSDK_MODE_STILL_C0: P / S / A / M
         static let stillC1 = 0x0002
@@ -50,8 +54,12 @@ enum FujifilmSDK {
         static let getMode = 0x137C
         static let setDynamicRange = 0x1315
         static let getDynamicRange = 0x1316
+        static let capWBMode = 0x1331
         static let setWBMode = 0x1332
         static let getWBMode = 0x1333
+        static let capWBColorTemp = 0x1334
+        static let setWBColorTemp = 0x1335
+        static let getWBColorTemp = 0x1336
         static let getBackupSettings = 0x1376
 
         // Model-dependent APIs (XAPIOpt.H)
@@ -170,6 +178,7 @@ enum FujifilmSDKMapping {
         case .fluorescent2: return 0x8002
         case .fluorescent3: return 0x8003
         case .shade: return 0x8006
+        case .colorTemperature: return FujifilmSDK.WB.colorTemperature
         }
     }
 
@@ -279,6 +288,7 @@ enum FujifilmSDKMapping {
         case 0x8002: return .fluorescent2
         case 0x8003: return .fluorescent3
         case 0x8006: return .shade
+        case 0x8007: return .colorTemperature
         default: return nil
         }
     }
@@ -386,6 +396,7 @@ extension FujifilmSlotSettings {
 struct FujifilmSlotSettings: Equatable, Sendable {
     var filmSimulationCode: Int? = nil
     var whiteBalanceCode: Int? = nil
+    var whiteBalanceKelvin: Int? = nil
     var wbShiftR: Int? = nil
     var wbShiftB: Int? = nil
     var dynamicRangeCode: Int? = nil
@@ -411,6 +422,12 @@ struct FujifilmSlotSettings: Equatable, Sendable {
             p.whiteBalance = FujifilmSDKMapping.whiteBalance(fromCode: code) ?? .auto
         } else {
             p.whiteBalance = .auto
+        }
+        if let kelvin = whiteBalanceKelvin {
+            p.whiteBalanceKelvin = min(
+                max(kelvin, ColorTemperatureCapabilities.minimumKelvin),
+                ColorTemperatureCapabilities.maximumKelvin
+            )
         }
         if let r = wbShiftR, let b = wbShiftB {
             p.wbShiftR = min(max(r, -9), 9)
@@ -475,6 +492,7 @@ struct FujifilmWriteCommand: Equatable, Sendable {
     enum Action: Equatable, Sendable {
         case setFilmSimulation(Int)
         case setWhiteBalance(Int)
+        case setColorTemperature(Int)
         case setDynamicRange(Int)
         case setDRangePriority(Int)
         case setHighlight(Int)
@@ -493,7 +511,7 @@ struct FujifilmWriteCommand: Equatable, Sendable {
         /// True for commands issued through `XSDK_SetProp`.
         var isModelDependent: Bool {
             switch self {
-            case .setWhiteBalance, .setDynamicRange:
+            case .setWhiteBalance, .setColorTemperature, .setDynamicRange:
                 return false
             default:
                 return true
@@ -505,6 +523,7 @@ struct FujifilmWriteCommand: Equatable, Sendable {
             switch self {
             case .setFilmSimulation: return FujifilmSDK.API.setFilmSimulationMode
             case .setWhiteBalance: return FujifilmSDK.API.setWBMode
+            case .setColorTemperature: return FujifilmSDK.API.setWBColorTemp
             case .setDynamicRange: return FujifilmSDK.API.setDynamicRange
             case .setDRangePriority: return FujifilmSDK.API.setWideDynamicRange
             case .setHighlight: return FujifilmSDK.API.setHighLightTone
@@ -551,7 +570,7 @@ struct FujifilmWriteCommand: Equatable, Sendable {
                 return [wc, mg]
             case .setWhiteBalanceTune(let wbMode, let r, let b):
                 return [wbMode, r, b]
-            case .setWhiteBalance, .setDynamicRange:
+            case .setWhiteBalance, .setColorTemperature, .setDynamicRange:
                 return nil
             }
         }
@@ -560,6 +579,7 @@ struct FujifilmWriteCommand: Equatable, Sendable {
             switch self {
             case .setFilmSimulation: return "SetFilmSimulationMode"
             case .setWhiteBalance: return "SetWBMode"
+            case .setColorTemperature: return "SetWBColorTemp"
             case .setDynamicRange: return "SetDynamicRange"
             case .setDRangePriority: return "SetWideDynamicRange"
             case .setHighlight: return "SetHighLightTone"
@@ -630,6 +650,7 @@ enum FujifilmSDKPlanner {
             [.parameter(.filmSimulation)]
         )
         add(.setWhiteBalance(wbCode), [.parameter(.whiteBalance)])
+        add(.setColorTemperature(p.whiteBalanceKelvin), [.parameter(.whiteBalanceKelvin)])
         add(
             .setDynamicRange(FujifilmSDKMapping.dynamicRangeCode(p.dynamicRange)),
             [.parameter(.dynamicRange)]

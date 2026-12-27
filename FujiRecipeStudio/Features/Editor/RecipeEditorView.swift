@@ -150,6 +150,9 @@ private struct WBShiftPanel: View {
 
                 VStack(alignment: .leading, spacing: compact ? 8 : 10) {
                     ParameterPickerView(key: .whiteBalance)
+                    if params.whiteBalance == .colorTemperature {
+                        KelvinSliderView()
+                    }
                     VStack(alignment: .leading, spacing: 5) {
                         Text(L("wb.note.vertical"))
                         Text(L("wb.note.horizontal"))

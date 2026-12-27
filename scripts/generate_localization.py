@@ -78,21 +78,22 @@ T = {
     "screen.editor.title": ("Recipe Editor", "Trình chỉnh công thức"),
     "screen.transfer.title": ("Camera Transfer", "Chuyển sang máy ảnh"),
     "screen.library.title": ("Recipe Library", "Thư viện công thức"),
-    "screen.profiles.title": ("Camera Profiles", "Hồ sơ máy ảnh"),
+    "screen.profiles.title": ("Camera Profile", "Hồ sơ máy ảnh"),
     "screen.settings.title": ("Settings", "Cài đặt"),
 
     # Sidebar
     "sidebar.workspace": ("WORKSPACE", "KHÔNG GIAN LÀM VIỆC"),
     "sidebar.preferences": ("PREFERENCES", "TÙY CHỌN"),
-    "sidebar.subtitle": ("STUDIO · FUJIFILM SDK", "STUDIO · FUJIFILM SDK"),
+    "sidebar.subtitle": ("STUDIO", "STUDIO"),
     "sidebar.note": (
-        "FUJI RECIPE STUDIO · FUJIFILM CAMERA SDK · CONNECT VIA USB",
-        "FUJI RECIPE STUDIO · FUJIFILM CAMERA SDK · KẾT NỐI QUA USB",
+        "FUJI RECIPE STUDIO · CONNECT VIA USB",
+        "FUJI RECIPE STUDIO · KẾT NỐI QUA USB",
     ),
 
     # Parameter labels
     "param.filmSimulation.label": ("Film Simulation", "Mô phỏng phim"),
     "param.whiteBalance.label": ("White Balance", "Cân bằng trắng"),
+    "param.whiteBalanceKelvin.label": ("Color Temperature", "Nhiệt độ màu"),
     "param.wbShift.label": ("WB Shift (R / B)", "Dịch WB (R / B)"),
     "param.wbShiftR.label": ("WB Shift R", "Dịch WB R"),
     "param.wbShiftB.label": ("WB Shift B", "Dịch WB B"),
@@ -121,6 +122,10 @@ T = {
     "tooltip.whiteBalance": (
         "Sets the base white balance before the R / B shift is applied.",
         "Đặt cân bằng trắng cơ bản trước khi áp dụng dịch R / B.",
+    ),
+    "tooltip.whiteBalanceKelvin": (
+        "Manual white balance color temperature in Kelvin. Shown only when White Balance is Color Temperature; the value is kept when another mode is selected.",
+        "Nhiệt độ màu cân bằng trắng thủ công tính bằng Kelvin. Chỉ hiển thị khi Cân bằng trắng là Nhiệt độ màu; giá trị được giữ lại khi chọn chế độ khác.",
     ),
     "tooltip.wbShift": (
         "Fine-tunes white balance. Increase R for warmer, pinker tones; increase B for cooler, bluer tones. Click any point in the pad, or use the arrow keys.",
@@ -256,7 +261,10 @@ T = {
         "Máy ảnh bỏ qua: %@.",
     ),
     "transfer.cameraSlotName": ("Camera C%ld", "Máy C%ld"),
-    "transfer.currentRecipeHeading": ("Current recipe · %@", "Công thức hiện tại · %@"),
+    "transfer.currentRecipeHeading": (
+        "Current recipe of camera: %@",
+        "Công thức hiện tại của máy ảnh: %@",
+    ),
     "transfer.detailHint": (
         "From Recipe Editor · only settings supported by the selected model",
         "Từ Trình chỉnh công thức · chỉ các thiết lập được dòng máy đã chọn hỗ trợ",
@@ -266,10 +274,18 @@ T = {
         "Công thức hiện tại trong khe và công thức mới sẽ ghi",
     ),
     "transfer.detailTitle": ("Recipe to write to camera", "Công thức sẽ ghi vào máy ảnh"),
-    "transfer.newRecipeHeading": ("New recipe to write", "Công thức mới sẽ ghi"),
+    "transfer.newRecipeHeading": ("New recipe to write: %@", "Công thức mới sẽ ghi: %@"),
     "transfer.invalidPlan": (
         "This recipe contains values that cannot be written.",
         "Công thức này chứa giá trị không thể ghi.",
+    ),
+    "transfer.kelvinAppliedUnverifiedFormat": (
+        "Applied (unverified): Color Temperature %@.",
+        "Đã áp dụng (chưa xác minh): Nhiệt độ màu %@.",
+    ),
+    "transfer.kelvinVerifiedFormat": (
+        "Verified: Color Temperature %@.",
+        "Đã xác minh: Nhiệt độ màu %@.",
     ),
     "transfer.note.connected": (
         "Connected to %@ · writes use the Fujifilm SDK",
@@ -288,6 +304,22 @@ T = {
         "Chưa kết nối máy ảnh · kết nối qua USB ở chế độ USB TETHER SHOOTING AUTO",
     ),
     "transfer.overwriteButton": ("Overwrite %@", "Ghi đè %@"),
+    "transfer.progress.colorTemperatureFormat": (
+        "Writing Color Temperature %@…",
+        "Đang ghi Nhiệt độ màu %@…",
+    ),
+    "transfer.progress.preparing": (
+        "Preparing to write…",
+        "Đang chuẩn bị ghi…",
+    ),
+    "transfer.progress.verifyingColorTemperatureFormat": (
+        "Verifying Color Temperature %@…",
+        "Đang xác minh Nhiệt độ màu %@…",
+    ),
+    "transfer.progress.whiteBalanceMode": (
+        "Setting White Balance mode…",
+        "Đang đặt chế độ cân bằng trắng…",
+    ),
     "transfer.readButton": ("Read from camera", "Đọc từ máy ảnh"),
     "transfer.readHelp": (
         "Read all C1–C7 recipes stored on the camera",
@@ -304,10 +336,6 @@ T = {
     ),
     "transfer.slot.empty": ("Empty", "Trống"),
     "transfer.slot.emptySubtitle": ("No recipe yet", "Chưa có công thức"),
-    "transfer.slotEmptyDetail": (
-        "No recipe is stored in %@.",
-        "Chưa có công thức nào trong %@.",
-    ),
     "transfer.slotsHint": ("C1 – C7 on camera", "C1 – C7 trên máy ảnh"),
     "transfer.slotsTitle": ("Custom slots", "Khe tùy chỉnh"),
     "transfer.usedFormat": ("%ld / 7 used", "Đã dùng %ld / 7"),
@@ -335,6 +363,7 @@ T = {
     "library.title": ("Recipe Library", "Thư viện công thức"),
 
     # Camera Profiles
+    "profiles.action.retry": ("Retry", "Thử lại"),
     "profiles.backup.button": ("Back up camera settings", "Sao lưu cài đặt máy ảnh"),
     "profiles.backup.help": (
         "Download all camera settings from the connected camera and save them in this profile.",
@@ -367,29 +396,42 @@ T = {
         "Không thể lưu tệp sao lưu máy ảnh.",
     ),
     "profiles.backup.section": ("Camera backup", "Sao lưu máy ảnh"),
-    "profiles.defaultBadge": ("Default", "Mặc định"),
-    "profiles.defaultProfileButton": ("Default profile", "Hồ sơ mặc định"),
-    "profiles.delete": ("Delete profile", "Xóa hồ sơ"),
-    "profiles.empty": ("No camera profiles.", "Không có hồ sơ máy ảnh."),
+    "profiles.empty.message": (
+        "Connect a Fujifilm camera via USB to view its information. It will be loaded automatically.",
+        "Kết nối máy ảnh Fujifilm qua USB để xem thông tin. Thông tin sẽ được tải tự động.",
+    ),
+    "profiles.empty.title": ("No camera connected", "Chưa kết nối máy ảnh"),
+    "profiles.error.infoTitle": ("Camera information unavailable", "Không có thông tin máy ảnh"),
+    "profiles.error.title": ("Camera connection failed", "Kết nối máy ảnh thất bại"),
     "profiles.field.firmware": ("Firmware version", "Phiên bản phần mềm máy"),
     "profiles.field.model": ("Camera model", "Dòng máy ảnh"),
-    "profiles.field.name": ("Profile name", "Tên hồ sơ"),
-    "profiles.field.namePlaceholder": ("Profile name", "Tên hồ sơ"),
-    "profiles.firmwarePlaceholder": (
-        "Enter the version shown on the camera",
-        "Nhập phiên bản hiển thị trên máy ảnh",
-    ),
     "profiles.hint": (
-        "Each profile is tied to a camera model and shows which settings it supports",
-        "Mỗi hồ sơ gắn với một dòng máy ảnh và cho biết các thiết lập được hỗ trợ",
+        "Live information reported by the connected camera",
+        "Thông tin trực tiếp do máy ảnh đang kết nối cung cấp",
     ),
+    "profiles.info.connection": ("Connection", "Kết nối"),
+    "profiles.info.name": ("Camera name", "Tên máy ảnh"),
+    "profiles.info.serial": ("Serial number", "Số máy"),
+    "profiles.info.series": ("Series", "Dòng sản phẩm"),
+    "profiles.info.unavailable": ("Unavailable", "Không có"),
+    "profiles.info.unavailableMessage": (
+        "The connected camera did not return its information. Try again.",
+        "Máy ảnh đang kết nối không trả về thông tin. Hãy thử lại.",
+    ),
+    "profiles.section.device": ("Device information", "Thông tin thiết bị"),
+    "profiles.section.settings": ("Supported settings", "Thiết lập được hỗ trợ"),
+    "profiles.state.connecting": (
+        "Looking for a connected camera…",
+        "Đang tìm máy ảnh được kết nối…",
+    ),
+    "profiles.state.loading": ("Reading camera information…", "Đang đọc thông tin máy ảnh…"),
     "profiles.nameError": ("Profile name cannot be empty.", "Tên hồ sơ không được để trống."),
     "profiles.new": ("New profile", "Hồ sơ mới"),
     "profiles.newName": ("New profile", "Hồ sơ mới"),
     "profiles.notSupported": ("Not supported", "Không hỗ trợ"),
     "profiles.setDefault": ("Set as default", "Đặt làm mặc định"),
     "profiles.supported": ("Supported", "Được hỗ trợ"),
-    "profiles.title": ("Camera Profiles", "Hồ sơ máy ảnh"),
+    "profiles.title": ("Camera Profile", "Hồ sơ máy ảnh"),
 
     # Settings
     "settings.about.connection": ("Camera connection status", "Trạng thái kết nối máy ảnh"),
@@ -473,6 +515,22 @@ T = {
         "Hãy chuyển máy ảnh sang C%ld rồi thử lại.",
     ),
     "error.invalidParameter": ("Invalid value for %@.", "Giá trị không hợp lệ cho %@."),
+    "error.kelvinModeVerificationFailed": (
+        "Failed: Camera did not keep Color Temperature white balance mode.",
+        "Thất bại: Máy ảnh không giữ chế độ cân bằng trắng Nhiệt độ màu.",
+    ),
+    "error.kelvinOutOfRange": (
+        "Failed: Color Temperature %@ is not supported by this camera (%@–%@ available).",
+        "Thất bại: Nhiệt độ màu %@ không được máy ảnh này hỗ trợ (khả dụng %@–%@).",
+    ),
+    "error.kelvinRejected": (
+        "Failed: Camera rejected Color Temperature %@.",
+        "Thất bại: Máy ảnh từ chối nhiệt độ màu %@.",
+    ),
+    "error.kelvinVerificationFailed": (
+        "Failed: Camera reported Color Temperature %@ instead of %@.",
+        "Thất bại: Máy ảnh báo nhiệt độ màu %@ thay vì %@.",
+    ),
     "error.notConnected": ("Camera is not connected.", "Máy ảnh chưa được kết nối."),
     "error.slotOutOfRange": ("Slot C%ld is out of range.", "Khe C%ld nằm ngoài phạm vi."),
     "error.slotReadUnsupported": (

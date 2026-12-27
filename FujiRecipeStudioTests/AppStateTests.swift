@@ -698,6 +698,252 @@ final class AppStateTests: XCTestCase {
 
     // MARK: - Camera transfer
 
+    @MainActor
+    func testConnectingLoadsCameraInfoAndSlotsInBackground() async throws {
+        let transport = StubCameraTransport(connectionDelay: .zero)
+        let (state, _) = makeState(transport: transport, autoConnect: false)
+        XCTAssertNil(state.cameraInfo)
+        XCTAssertEqual(state.usedSlotCount, 3)
+
+        state.toggleConnection()
+        for _ in 0..<200 where state.cameraInfo == nil || state.isLoadingCameraData {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        let info = try XCTUnwrap(state.cameraInfo)
+        XCTAssertEqual(info.name, "X-T4")
+        XCTAssertEqual(info.model, .xt4)
+        XCTAssertEqual(info.series, "X Series")
+        XCTAssertEqual(info.firmwareVersion, "1.42")
+        XCTAssertEqual(info.serialNumber, "STUB-XT4")
+        XCTAssertEqual(info.interfaceType, "Demo")
+        XCTAssertEqual(state.usedSlotCount, 3)
+        XCTAssertEqual(state.slots[0].recipe?.name, "Classic Cuban Negative")
+        XCTAssertFalse(state.isLoadingCameraData)
+
+        state.toggleConnection()
+        for _ in 0..<200 where state.connectionState != .notConnected {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNil(state.cameraInfo)
+    }
+
+    @MainActor
+    func testCameraInfoFailureIsReportedAndRetryRecovers() async throws {
+        let transport = StubCameraTransport(
+            connectionDelay: .zero,
+            infoError: .backupFailed("Camera information unavailable.")
+        )
+        let (state, _) = makeState(transport: transport, autoConnect: false)
+
+        state.toggleConnection()
+        for _ in 0..<200 where state.connectionState != .connected(model: .xt4) || state.isLoadingCameraData {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        XCTAssertEqual(state.connectionState, .connected(model: .xt4))
+        XCTAssertNil(state.cameraInfo)
+        XCTAssertEqual(state.cameraInfoError, "Camera information unavailable.")
+        XCTAssertFalse(state.isLoadingCameraData)
+
+        await transport.setInfoError(nil)
+        state.retryCameraDataLoad()
+        for _ in 0..<200 where state.cameraInfo == nil || state.isLoadingCameraData {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        XCTAssertEqual(state.cameraInfo, StubCameraTransport.defaultInformation)
+        XCTAssertNil(state.cameraInfoError)
+        XCTAssertFalse(state.isLoadingCameraData)
+    }
+
+    // MARK: - White Balance Color Temperature (Kelvin)
+
+    func testColorTemperatureEditingPreservesKelvinAcrossModesAndUndo() {
+        let (state, _) = makeState()
+
+        state.setParameter(.whiteBalance, to: .whiteBalance(.colorTemperature))
+        XCTAssertEqual(state.currentRecipe.parameters.whiteBalance, .colorTemperature)
+        XCTAssertEqual(state.currentRecipe.parameters.whiteBalanceKelvin, 5600)
+
+        state.setWhiteBalanceKelvin(6300)
+        XCTAssertEqual(state.currentRecipe.parameters.whiteBalanceKelvin, 6300)
+        XCTAssertEqual(state.value(for: .whiteBalanceKelvin), .whiteBalanceKelvin(6300))
+
+        // Switching away hides the slider state but keeps the stored Kelvin value.
+        state.setParameter(.whiteBalance, to: .whiteBalance(.daylight))
+        XCTAssertEqual(state.currentRecipe.parameters.whiteBalance, .daylight)
+        XCTAssertEqual(state.currentRecipe.parameters.whiteBalanceKelvin, 6300)
+
+        state.setParameter(.whiteBalance, to: .whiteBalance(.colorTemperature))
+        XCTAssertEqual(state.currentRecipe.parameters.whiteBalanceKelvin, 6300)
+
+        // Kelvin edits participate in undo/redo like other parameters.
+        let undo = makeUndoManager()
+        state.attachUndoManager(undo)
+        undo.beginUndoGrouping()
+        state.setWhiteBalanceKelvin(5600)
+        undo.endUndoGrouping()
+        XCTAssertEqual(state.currentRecipe.parameters.whiteBalanceKelvin, 5600)
+        state.undo()
+        XCTAssertEqual(state.currentRecipe.parameters.whiteBalanceKelvin, 6300)
+        state.redo()
+        XCTAssertEqual(state.currentRecipe.parameters.whiteBalanceKelvin, 5600)
+    }
+
+    func testColorTemperatureSaveReloadDuplicateAndImportPreserveKelvin() throws {
+        let (state, directory) = makeState()
+        state.setParameter(.whiteBalance, to: .whiteBalance(.colorTemperature))
+        state.setWhiteBalanceKelvin(5600)
+        state.save()
+        XCTAssertFalse(state.isDirty)
+        XCTAssertEqual(state.currentRecipe.parameters.whiteBalanceKelvin, 5600)
+
+        let duplicate = state.duplicate(state.currentRecipe)
+        XCTAssertEqual(duplicate.parameters.whiteBalance, .colorTemperature)
+        XCTAssertEqual(duplicate.parameters.whiteBalanceKelvin, 5600)
+
+        state.flushPendingSaves()
+        let reloaded = AppState(
+            store: RecipeStore(directory: directory),
+            transport: StubCameraTransport(connectionDelay: .zero),
+            autoConnect: false
+        )
+        XCTAssertEqual(reloaded.currentRecipe.parameters.whiteBalance, .colorTemperature)
+        XCTAssertEqual(reloaded.currentRecipe.parameters.whiteBalanceKelvin, 5600)
+
+        // Imported JSON with an explicit Kelvin value keeps it.
+        let importURL = directory.appendingPathComponent("kelvin.json")
+        let json = #"{"name":"Kelvin Import","filmSimulation":"Classic Chrome","parameters":{"whiteBalance":"Color Temperature","whiteBalanceKelvin":6300}}"#
+        try Data(json.utf8).write(to: importURL)
+        reloaded.importRecipe(from: importURL)
+        XCTAssertNil(reloaded.importErrorMessage)
+        XCTAssertEqual(reloaded.currentRecipe.parameters.whiteBalance, .colorTemperature)
+        XCTAssertEqual(reloaded.currentRecipe.parameters.whiteBalanceKelvin, 6300)
+    }
+
+    @MainActor
+    func testConnectedCameraKelvinCapabilitiesDriveEditorSnapping() async throws {
+        let capabilities = ColorTemperatureCapabilities(isSupported: true, supportedValues: [3200, 5600])
+        let transport = StubCameraTransport(
+            connectionDelay: .zero,
+            colorTemperatureCapabilities: capabilities
+        )
+        let (state, _) = makeState(transport: transport, autoConnect: false)
+        // Disconnected fallback uses the selected model's documented values.
+        XCTAssertEqual(state.colorTemperatureCapabilities, .fallback(for: .xt4))
+
+        state.toggleConnection()
+        for _ in 0..<200 where state.connectionState != .connected(model: .xt4) || state.isLoadingCameraData {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(state.cameraColorTemperatureCapabilities, capabilities)
+        XCTAssertEqual(state.colorTemperatureCapabilities, capabilities)
+
+        state.setWhiteBalanceKelvin(5000)
+        XCTAssertEqual(state.currentRecipe.parameters.whiteBalanceKelvin, 5600)
+        state.setWhiteBalanceKelvin(3200)
+        XCTAssertEqual(state.currentRecipe.parameters.whiteBalanceKelvin, 3200)
+
+        state.toggleConnection()
+        for _ in 0..<200 where state.connectionState != .notConnected {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNil(state.cameraColorTemperatureCapabilities)
+        XCTAssertEqual(state.colorTemperatureCapabilities, .fallback(for: .xt4))
+    }
+
+    @MainActor
+    func testWriteColorTemperatureReportsVerifiedStatus() async throws {
+        let transport = StubCameraTransport(connectionDelay: .zero)
+        let (state, _) = makeState(transport: transport)
+        state.setParameter(.whiteBalance, to: .whiteBalance(.colorTemperature))
+        state.setWhiteBalanceKelvin(5600)
+
+        // The transfer summary contains both WB mode and Kelvin line.
+        XCTAssertEqual(
+            state.writePlan.entries.first { $0.key == .parameter(.whiteBalance) }?.valueText,
+            "Color Temperature"
+        )
+        XCTAssertEqual(
+            state.writePlan.entries.first { $0.key == .parameter(.whiteBalanceKelvin) }?.valueText,
+            "5600 K"
+        )
+
+        try await state.writeToSlot(3)
+        XCTAssertEqual(
+            state.transferStatus,
+            "Wrote \"Classic Cuban Negative\" (17 settings) to C4. Verified: Color Temperature 5600 K."
+        )
+        XCTAssertFalse(state.transferStatusIsError)
+        XCTAssertNil(state.transferProgress)
+        XCTAssertEqual(state.slots[3].recipe?.parameters.whiteBalance, .colorTemperature)
+        XCTAssertEqual(state.slots[3].recipe?.parameters.whiteBalanceKelvin, 5600)
+    }
+
+    @MainActor
+    func testWriteColorTemperatureReportsAppliedUnverifiedStatus() async throws {
+        let transport = StubCameraTransport(
+            connectionDelay: .zero,
+            kelvinVerificationOverride: .appliedUnverified(requested: 5600)
+        )
+        let (state, _) = makeState(transport: transport)
+        state.setParameter(.whiteBalance, to: .whiteBalance(.colorTemperature))
+
+        try await state.writeToSlot(3)
+        XCTAssertEqual(
+            state.transferStatus,
+            "Wrote \"Classic Cuban Negative\" (17 settings) to C4. Applied (unverified): Color Temperature 5600 K."
+        )
+        XCTAssertFalse(state.transferStatusIsError)
+    }
+
+    @MainActor
+    func testWriteColorTemperatureUnsupportedAndOutOfRangeFailWithoutUpdatingSlot() async throws {
+        let unsupportedTransport = StubCameraTransport(
+            connectionDelay: .zero,
+            colorTemperatureCapabilities: .unsupported
+        )
+        let (unsupportedState, _) = makeState(transport: unsupportedTransport)
+        unsupportedState.setParameter(.whiteBalance, to: .whiteBalance(.colorTemperature))
+        do {
+            try await unsupportedState.writeToSlot(3)
+            XCTFail("Expected unsupported Kelvin transfer to fail")
+        } catch {
+            XCTAssertEqual(error as? CameraTransportError, .unsupportedParameter(.whiteBalanceKelvin))
+        }
+        XCTAssertTrue(unsupportedState.transferStatusIsError)
+        XCTAssertEqual(
+            unsupportedState.transferStatus,
+            "Color Temperature is not supported by this camera model."
+        )
+        XCTAssertNil(unsupportedState.slots[3].recipe)
+
+        let limitedTransport = StubCameraTransport(
+            connectionDelay: .zero,
+            colorTemperatureCapabilities: ColorTemperatureCapabilities(
+                isSupported: true,
+                supportedValues: [3200, 5600]
+            )
+        )
+        let (limitedState, _) = makeState(transport: limitedTransport)
+        limitedState.setParameter(.whiteBalance, to: .whiteBalance(.colorTemperature))
+        limitedState.setParameter(.whiteBalanceKelvin, to: .whiteBalanceKelvin(6500))
+        do {
+            try await limitedState.writeToSlot(3)
+            XCTFail("Expected out-of-range Kelvin transfer to fail")
+        } catch {
+            guard case CameraTransportError.writeFailed(let message) = error else {
+                return XCTFail("Expected writeFailed, got \(error)")
+            }
+            XCTAssertTrue(message.contains("6500"))
+            XCTAssertTrue(message.contains("3200"))
+            XCTAssertTrue(message.contains("5600"))
+        }
+        XCTAssertTrue(limitedState.transferStatusIsError)
+        XCTAssertNil(limitedState.slots[3].recipe)
+    }
+
     func testSelectedSlotPlanShowsStoredSlotRecipeInsteadOfEditorRecipe() {
         let (state, _) = makeState()
         XCTAssertEqual(state.currentRecipe.name, "Classic Cuban Negative")
@@ -731,7 +977,7 @@ final class AppStateTests: XCTestCase {
 
     @MainActor
     func testReadCameraSlotsUpdatesSlotsStatusAndPersists() async throws {
-        let transport = StubCameraTransport(connectionDelay: .zero)
+        let transport = StubCameraTransport(connectionDelay: .zero, initialSlots: [])
         let onCamera = SlotRecipe(
             name: "On Camera",
             filmSimulation: .classicNeg,
@@ -748,6 +994,10 @@ final class AppStateTests: XCTestCase {
 
         state.toggleConnection()
         for _ in 0..<200 where state.connectionState != .connected(model: .xt4) {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        // Wait for the automatic background load triggered by connecting.
+        for _ in 0..<200 where state.isLoadingCameraData {
             try? await Task.sleep(for: .milliseconds(10))
         }
         XCTAssertEqual(state.connectionState, .connected(model: .xt4))

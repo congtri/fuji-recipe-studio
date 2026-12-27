@@ -46,6 +46,15 @@ int fuji_sdk_set_priority_mode(void *handle, long mode);
 int fuji_sdk_get_dynamic_range(void *handle, long *out_value);
 int fuji_sdk_get_wb_mode(void *handle, long *out_value);
 
+/// White Balance Color Temperature (XAPI.H sections 4.1.10.4–4.1.10.6).
+/// All functions return 0 on success and -1 on error or when the loaded SDK
+/// does not export the corresponding documented symbol.
+int fuji_sdk_has_wb_color_temp(void);
+int fuji_sdk_cap_wb_mode(void *handle, long *out_modes, long capacity, long *out_count);
+int fuji_sdk_cap_wb_color_temp(void *handle, long *out_values, long capacity, long *out_count);
+int fuji_sdk_set_wb_color_temp(void *handle, long kelvin);
+int fuji_sdk_get_wb_color_temp(void *handle, long *out_value);
+
 /// Model-dependent getters (`XSDK_GetProp`). `get_prop1` reads one output,
 /// `get_prop2` reads two outputs (for example Monochromatic Color), and
 /// `get_white_balance_tune` takes the WB mode code and returns the R/B shift.

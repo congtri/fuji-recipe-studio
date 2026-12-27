@@ -6,6 +6,7 @@ import Foundation
 enum ParameterKey: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
     case filmSimulation
     case whiteBalance
+    case whiteBalanceKelvin
     case wbShift
     case dynamicRange
     case dRangePriority
@@ -41,8 +42,9 @@ enum ParameterKey: String, Codable, CaseIterable, Identifiable, Hashable, Sendab
         .grainRoughness, .grainSize, .smoothSkin
     ]
 
-    /// Keys for the WB Shift panel.
-    static let whiteBalanceKeys: [ParameterKey] = [.whiteBalance, .wbShift]
+    /// Keys for the WB Shift panel. `whiteBalanceKelvin` is only written when
+    /// `whiteBalance` is `.colorTemperature`.
+    static let whiteBalanceKeys: [ParameterKey] = [.whiteBalance, .whiteBalanceKelvin, .wbShift]
 
     /// Every key in the order used by the editor and the transfer panel.
     static let editorOrder: [ParameterKey] = sliderKeys + gridKeys + whiteBalanceKeys
@@ -53,6 +55,7 @@ enum ParameterKey: String, Codable, CaseIterable, Identifiable, Hashable, Sendab
 enum ParameterValue: Equatable, Sendable {
     case filmSimulation(FilmSimulation)
     case whiteBalance(WhiteBalance)
+    case whiteBalanceKelvin(Int)
     case wbShift(r: Int, b: Int)
     case dynamicRange(DynamicRange)
     case dRangePriority(DRangePriority)
@@ -76,6 +79,7 @@ enum ParameterValue: Equatable, Sendable {
         switch self {
         case .filmSimulation(let v): return v.rawValue
         case .whiteBalance(let v): return v.rawValue
+        case .whiteBalanceKelvin(let v): return ParameterFormatter.kelvin(v)
         case .wbShift(let r, let b): return ParameterFormatter.wbShiftReadout(r: r, b: b)
         case .dynamicRange(let v): return v.rawValue
         case .dRangePriority(let v): return v.rawValue
@@ -114,6 +118,11 @@ enum ParameterFormatter {
     /// "R: +3   B: -4" — ASCII hyphen-minus, three spaces between the values.
     static func wbShiftReadout(r: Int, b: Int) -> String {
         "R: \(signedInt(r))   B: \(signedInt(b))"
+    }
+
+    /// Manual white balance color temperature readout ("5600 K").
+    static func kelvin(_ value: Int) -> String {
+        "\(value) K"
     }
 }
 
@@ -160,6 +169,11 @@ struct ParameterSpec: Sendable {
             return .init(key: key, labelKey: "param.whiteBalance.label", tooltipKey: "tooltip.whiteBalance",
                          control: .picker, minimumGeneration: .gen2, maximumGeneration: nil,
                          defaultValue: .whiteBalance(.daylight), doubleRange: nil, intRange: nil, step: 1)
+        case .whiteBalanceKelvin:
+            return .init(key: key, labelKey: "param.whiteBalanceKelvin.label", tooltipKey: "tooltip.whiteBalanceKelvin",
+                         control: .slider, minimumGeneration: .gen2, maximumGeneration: nil,
+                         defaultValue: .whiteBalanceKelvin(RecipeParameters.defaultWhiteBalanceKelvin),
+                         doubleRange: nil, intRange: ColorTemperatureCapabilities.referenceRange, step: 10)
         case .wbShift:
             return .init(key: key, labelKey: "param.wbShift.label", tooltipKey: "tooltip.wbShift",
                          control: .wbShiftPad, minimumGeneration: .gen2, maximumGeneration: nil,
@@ -239,6 +253,7 @@ extension RecipeParameters {
         switch key {
         case .filmSimulation: return .filmSimulation(.classicChrome) // owned by Recipe, not RecipeParameters
         case .whiteBalance: return .whiteBalance(whiteBalance)
+        case .whiteBalanceKelvin: return .whiteBalanceKelvin(whiteBalanceKelvin)
         case .wbShift: return .wbShift(r: wbShiftR, b: wbShiftB)
         case .dynamicRange: return .dynamicRange(dynamicRange)
         case .dRangePriority: return .dRangePriority(dRangePriority)
@@ -264,6 +279,8 @@ extension RecipeParameters {
     mutating func set(_ value: ParameterValue, for key: ParameterKey) {
         switch (key, value) {
         case (.whiteBalance, .whiteBalance(let v)): whiteBalance = v
+        case (.whiteBalanceKelvin, .whiteBalanceKelvin(let v)):
+            whiteBalanceKelvin = min(max(v, ColorTemperatureCapabilities.minimumKelvin), ColorTemperatureCapabilities.maximumKelvin)
         case (.wbShift, .wbShift(let r, let b)): wbShiftR = min(max(r, -9), 9); wbShiftB = min(max(b, -9), 9)
         case (.dynamicRange, .dynamicRange(let v)): dynamicRange = v
         case (.dRangePriority, .dRangePriority(let v)): dRangePriority = v
@@ -333,6 +350,7 @@ extension ParameterValue {
         case .highlight: return .highlight(snapped)
         case .shadow: return .shadow(snapped)
         case .color: return .color(integer)
+        case .whiteBalanceKelvin: return .whiteBalanceKelvin(integer)
         case .sharpness: return .sharpness(integer)
         case .clarity: return .clarity(integer)
         case .highISONR: return .highISONR(integer)
@@ -359,7 +377,7 @@ extension ParameterValue {
     var intValue: Int? {
         switch self {
         case .color(let v), .sharpness(let v), .clarity(let v), .highISONR(let v),
-             .monochromaticWC(let v), .monochromaticMG(let v):
+             .monochromaticWC(let v), .monochromaticMG(let v), .whiteBalanceKelvin(let v):
             return v
         default:
             return nil

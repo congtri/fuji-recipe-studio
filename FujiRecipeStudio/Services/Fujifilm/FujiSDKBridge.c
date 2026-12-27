@@ -32,6 +32,10 @@ typedef long (*Fn_CapPriorityMode)(void *, long *, long *);
 typedef long (*Fn_SetPriorityMode)(void *, long);
 typedef long (*Fn_GetDynamicRange)(void *, long *);
 typedef long (*Fn_GetWBMode)(void *, long *);
+typedef long (*Fn_CapWBMode)(void *, long *, long *);
+typedef long (*Fn_CapWBColorTemp)(void *, long *, long *);
+typedef long (*Fn_SetWBColorTemp)(void *, long);
+typedef long (*Fn_GetWBColorTemp)(void *, long *);
 typedef long (*Fn_GetProp)(void *, long, long, ...);
 typedef long (*Fn_GetCustomSettingParameter)(void *, long, char *, long *, long *);
 typedef long (*Fn_SetCustomSettingParameter)(void *, long, char *, long *, long *);
@@ -62,6 +66,10 @@ static Fn_CapPriorityMode pCapPriorityMode = NULL;
 static Fn_SetPriorityMode pSetPriorityMode = NULL;
 static Fn_GetDynamicRange pGetDynamicRange = NULL;
 static Fn_GetWBMode pGetWBMode = NULL;
+static Fn_CapWBMode pCapWBMode = NULL;
+static Fn_CapWBColorTemp pCapWBColorTemp = NULL;
+static Fn_SetWBColorTemp pSetWBColorTemp = NULL;
+static Fn_GetWBColorTemp pGetWBColorTemp = NULL;
 static Fn_GetProp pGetProp = NULL;
 static Fn_GetCustomSettingParameter pGetCustomSettingParameter = NULL;
 static Fn_SetCustomSettingParameter pSetCustomSettingParameter = NULL;
@@ -96,6 +104,10 @@ static void resetPointers(void) {
     pSetPriorityMode = NULL;
     pGetDynamicRange = NULL;
     pGetWBMode = NULL;
+    pCapWBMode = NULL;
+    pCapWBColorTemp = NULL;
+    pSetWBColorTemp = NULL;
+    pGetWBColorTemp = NULL;
     pGetProp = NULL;
     pGetCustomSettingParameter = NULL;
     pSetCustomSettingParameter = NULL;
@@ -153,6 +165,10 @@ int fuji_sdk_load(const char *xapi_bundle_path) {
     pSetPriorityMode = (Fn_SetPriorityMode)resolve("XSDK_SetPriorityMode");
     pGetDynamicRange = (Fn_GetDynamicRange)resolve("XSDK_GetDynamicRange");
     pGetWBMode = (Fn_GetWBMode)resolve("XSDK_GetWBMode");
+    pCapWBMode = (Fn_CapWBMode)resolve("XSDK_CapWBMode");
+    pCapWBColorTemp = (Fn_CapWBColorTemp)resolve("XSDK_CapWBColorTemp");
+    pSetWBColorTemp = (Fn_SetWBColorTemp)resolve("XSDK_SetWBColorTemp");
+    pGetWBColorTemp = (Fn_GetWBColorTemp)resolve("XSDK_GetWBColorTemp");
     pGetProp = (Fn_GetProp)resolve("XSDK_GetProp");
     // Exported by XAPI.bundle but not declared in the public headers. Used
     // only as a read fallback in USB RAW CONV./BACKUP RESTORE mode.
@@ -328,6 +344,82 @@ int fuji_sdk_get_wb_mode(void *handle, long *out_value) {
     if (!g_loaded || !pGetWBMode || !out_value) return -1;
     long value = 0;
     long result = pGetWBMode(handle, &value);
+    if (result == 0) *out_value = value;
+    return (int)result;
+}
+
+
+static int copyLongList(
+    long *out_values,
+    long capacity,
+    long *out_count,
+    const long *values,
+    long count
+) {
+    if (count < 0) count = 0;
+    *out_count = count;
+    if (!out_values || capacity < count || count == 0) return 0;
+    long copied = count < capacity ? count : capacity;
+    memcpy(out_values, values, sizeof(long) * (size_t)copied);
+    *out_count = copied;
+    return 0;
+}
+
+int fuji_sdk_has_wb_color_temp(void) {
+    return (g_loaded && pCapWBMode && pCapWBColorTemp && pSetWBColorTemp && pGetWBColorTemp) ? 1 : 0;
+}
+
+int fuji_sdk_cap_wb_mode(void *handle, long *out_modes, long capacity, long *out_count) {
+    if (!g_loaded || !pCapWBMode || !out_count) return -1;
+    long count = 0;
+    long result = pCapWBMode(handle, &count, NULL);
+    if (result != 0) return (int)result;
+    if (count < 0) count = 0;
+    if (count == 0) {
+        *out_count = 0;
+        return 0;
+    }
+    long *buffer = (long *)malloc(sizeof(long) * (size_t)count);
+    if (!buffer) return -1;
+    long requested = count;
+    result = pCapWBMode(handle, &requested, buffer);
+    if (result == 0) {
+        copyLongList(out_modes, capacity, out_count, buffer, requested);
+    }
+    free(buffer);
+    return (int)result;
+}
+
+int fuji_sdk_cap_wb_color_temp(void *handle, long *out_values, long capacity, long *out_count) {
+    if (!g_loaded || !pCapWBColorTemp || !out_count) return -1;
+    long count = 0;
+    long result = pCapWBColorTemp(handle, &count, NULL);
+    if (result != 0) return (int)result;
+    if (count < 0) count = 0;
+    if (count == 0) {
+        *out_count = 0;
+        return 0;
+    }
+    long *buffer = (long *)malloc(sizeof(long) * (size_t)count);
+    if (!buffer) return -1;
+    long requested = count;
+    result = pCapWBColorTemp(handle, &requested, buffer);
+    if (result == 0) {
+        copyLongList(out_values, capacity, out_count, buffer, requested);
+    }
+    free(buffer);
+    return (int)result;
+}
+
+int fuji_sdk_set_wb_color_temp(void *handle, long kelvin) {
+    if (!g_loaded || !pSetWBColorTemp) return -1;
+    return (int)pSetWBColorTemp(handle, kelvin);
+}
+
+int fuji_sdk_get_wb_color_temp(void *handle, long *out_value) {
+    if (!g_loaded || !pGetWBColorTemp || !out_value) return -1;
+    long value = 0;
+    long result = pGetWBColorTemp(handle, &value);
     if (result == 0) *out_value = value;
     return (int)result;
 }

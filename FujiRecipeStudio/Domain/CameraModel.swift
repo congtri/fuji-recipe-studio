@@ -91,6 +91,17 @@ enum CameraModel: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// Product family used in camera information displays.
+    var seriesName: String {
+        switch self {
+        case .gfx50s, .gfx50r, .gfx100, .gfx100s, .gfx50sii,
+             .gfx100ii, .gfx100sii, .gfx100rf, .gfxEterna55:
+            return "GFX Series"
+        default:
+            return "X Series"
+        }
+    }
+
     var displayName: String {
         switch self {
         case .xt1: return "X-T1"

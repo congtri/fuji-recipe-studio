@@ -89,6 +89,31 @@ final class PersistenceTests: XCTestCase {
         XCTAssertLessThan(recipe.createdAt, recipe.updatedAt)
     }
 
+    func testWhiteBalanceKelvinPersistsAndLegacyRecipesUseDefault() throws {
+        // Legacy parameters without whiteBalanceKelvin decode to 5600 K and
+        // keep their existing White Balance mode.
+        let legacy = #"{"whiteBalance":"Shade","wbShiftR":2,"wbShiftB":-1}"#
+        let legacyDecoded = try JSONDecoder().decode(RecipeParameters.self, from: Data(legacy.utf8))
+        XCTAssertEqual(legacyDecoded.whiteBalance, .shade)
+        XCTAssertEqual(legacyDecoded.whiteBalanceKelvin, 5600)
+
+        // New recipes store mode and Kelvin separately as numeric data.
+        var params = RecipeParameters()
+        params.whiteBalance = .colorTemperature
+        params.whiteBalanceKelvin = 5600
+        let data = try JSONEncoder().encode(params)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(object["whiteBalance"] as? String, "Color Temperature")
+        XCTAssertEqual(object["whiteBalanceKelvin"] as? Int, 5600)
+        let decoded = try JSONDecoder().decode(RecipeParameters.self, from: data)
+        XCTAssertEqual(decoded, params)
+
+        // Out-of-range stored values clamp to the documented SDK range.
+        let outOfRange = #"{"whiteBalanceKelvin":1200}"#
+        let clamped = try JSONDecoder().decode(RecipeParameters.self, from: Data(outOfRange.utf8))
+        XCTAssertEqual(clamped.whiteBalanceKelvin, 2500)
+    }
+
     func testRecipeReferenceImageIDRoundTripsAndDefaultsToNil() throws {
         let legacyJSON = """
         {

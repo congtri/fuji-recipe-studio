@@ -90,6 +90,26 @@ final class RecipePackageServiceTests: XCTestCase {
         XCTAssertEqual(loaded.schemaVersion, 1)
     }
 
+    func testSaveAndLoadRecipePreservesColorTemperatureKelvin() throws {
+        let workspace = makeWorkspace()
+        let service = TestPackageToolbox.makeService(root: workspace.root)
+        var recipe = TestPackageToolbox.makeRecipe()
+        recipe.parameters.whiteBalance = .colorTemperature
+        recipe.parameters.whiteBalanceKelvin = 5600
+
+        let result = try service.save(recipe: recipe, assets: RecipeAssets(recipeID: recipe.id))
+        let packageData = try bytes(of: result.packageURL)
+        let recipeObject = try TestPackageToolbox.recipeJSON(in: packageData)
+        let parameters = try XCTUnwrap(recipeObject["parameters"] as? [String: Any])
+        XCTAssertEqual(parameters["whiteBalance"] as? String, "Color Temperature")
+        XCTAssertEqual(parameters["whiteBalanceKelvin"] as? Int, 5600)
+
+        let loaded = try service.load(from: result.packageURL)
+        XCTAssertEqual(loaded.recipe.parameters.whiteBalance, .colorTemperature)
+        XCTAssertEqual(loaded.recipe.parameters.whiteBalanceKelvin, 5600)
+        XCTAssertEqual(loaded.recipe.parameters, recipe.parameters)
+    }
+
     func testSaveAndLoadRecipeWithOnePhotoRestoresConfigurationPhotoAndThumbnail() throws {
         let workspace = makeWorkspace()
         let service = TestPackageToolbox.makeService(root: workspace.root)

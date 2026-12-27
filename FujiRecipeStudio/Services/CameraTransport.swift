@@ -43,12 +43,53 @@ extension CameraTransportError: LocalizedError {
     }
 }
 
+/// Camera identity and firmware information reported by the connected body.
+struct CameraInformation: Equatable, Sendable {
+    /// Camera name as reported by the device (falls back to the model name).
+    let name: String
+    let model: CameraModel
+    /// Product family, for example "X Series" or "GFX Series".
+    let series: String
+    let firmwareVersion: String
+    let serialNumber: String
+    let interfaceType: String
+}
+
+/// Progress reported while a recipe is being written. The UI maps these to
+/// human-readable status lines; transports only emit steps they actually run.
+enum CameraWriteProgress: Equatable, Sendable {
+    case preparing
+    case writingWhiteBalanceMode
+    case writingColorTemperature(Int)
+    case verifyingColorTemperature(Int)
+}
+
+/// Outcome of the manual Color Temperature read-back check.
+enum KelvinVerification: Equatable, Sendable {
+    /// The camera reported the requested mode and Kelvin value.
+    case verified(requested: Int, actual: Int)
+    /// The value was written, but the SDK did not provide a read-back getter.
+    case appliedUnverified(requested: Int)
+}
+
 /// Summary of a transport write. `writtenEntryKeys` are the transfer-plan
 /// entries that actually reached the camera; `skippedEntryKeys` are entries
-/// the camera rejected as unsupported.
+/// the camera rejected as unsupported. `kelvinVerification` is set only when
+/// the transfer included manual Color Temperature white balance.
 struct CameraWriteResult: Equatable, Sendable {
     let writtenEntryKeys: [WriteEntryKey]
     let skippedEntryKeys: [WriteEntryKey]
+    let kelvinVerification: KelvinVerification?
+
+    init(
+        writtenEntryKeys: [WriteEntryKey],
+        skippedEntryKeys: [WriteEntryKey],
+        kelvinVerification: KelvinVerification? = nil
+    ) {
+        self.writtenEntryKeys = writtenEntryKeys
+        self.skippedEntryKeys = skippedEntryKeys
+        self.kelvinVerification = kelvinVerification
+    }
 
     static let empty = CameraWriteResult(writtenEntryKeys: [], skippedEntryKeys: [])
 }
@@ -63,9 +104,43 @@ protocol CameraTransport: Sendable {
     func connect() async throws
     func disconnect() async
     func readSlots() async throws -> [CameraSlot]
+    /// Read-only camera identity, series and firmware information.
+    func readCameraInformation() async throws -> CameraInformation
+    /// White-balance Color Temperature capabilities reported by the camera.
+    func readColorTemperatureCapabilities() async throws -> ColorTemperatureCapabilities
     @discardableResult
     func write(_ recipe: SlotRecipe, to index: Int, model: CameraModel) async throws -> CameraWriteResult
+    /// Same write with progress callbacks for the transfer UI.
+    @discardableResult
+    func write(
+        _ recipe: SlotRecipe,
+        to index: Int,
+        model: CameraModel,
+        progress: @escaping @Sendable (CameraWriteProgress) async -> Void
+    ) async throws -> CameraWriteResult
     /// Downloads the camera's complete settings backup without changing any
     /// camera setting.
     func backupAllSettings() async throws -> Data
+}
+
+
+extension CameraTransport {
+    /// Transports that do not expose Color Temperature capabilities report
+    /// them as unsupported instead of guessing.
+    func readColorTemperatureCapabilities() async throws -> ColorTemperatureCapabilities {
+        throw CameraTransportError.unsupportedParameter(.whiteBalanceKelvin)
+    }
+
+    /// Default progress-aware write for transports that only implement the
+    /// plain write method.
+    @discardableResult
+    func write(
+        _ recipe: SlotRecipe,
+        to index: Int,
+        model: CameraModel,
+        progress: @escaping @Sendable (CameraWriteProgress) async -> Void
+    ) async throws -> CameraWriteResult {
+        await progress(.preparing)
+        return try await write(recipe, to: index, model: model)
+    }
 }

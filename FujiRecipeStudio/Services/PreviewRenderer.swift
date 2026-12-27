@@ -56,7 +56,7 @@ actor PreviewRenderer {
         var image = base
 
         // 1. White balance: base selection + R/B shift.
-        let wbBase = WBBase.forWhiteBalance(params.whiteBalance)
+        let wbBase = WBBase.forParameters(params)
         let targetTemp = wbBase.temperature - Double(params.wbShiftR) * 190 + Double(params.wbShiftB) * 230 + preset.temperatureOffset
         let targetTint = wbBase.tint - Double(params.wbShiftR) * 0.6 + Double(params.wbShiftB) * 0.8 + preset.tintOffset
         image = applyTemperature(image, temperature: targetTemp, tint: targetTint)
@@ -245,6 +245,13 @@ private struct WBBase {
     let temperature: Double
     let tint: Double
 
+    static func forParameters(_ params: RecipeParameters) -> WBBase {
+        if params.whiteBalance == .colorTemperature {
+            return .init(temperature: Double(params.whiteBalanceKelvin), tint: 0)
+        }
+        return forWhiteBalance(params.whiteBalance)
+    }
+
     static func forWhiteBalance(_ wb: WhiteBalance) -> WBBase {
         switch wb {
         case .daylight: return .init(temperature: 6500, tint: 0)
@@ -257,6 +264,7 @@ private struct WBBase {
         case .fluorescent3: return .init(temperature: 6750, tint: 7)
         case .incandescent: return .init(temperature: 5850, tint: -5)
         case .underwater: return .init(temperature: 6200, tint: -8)
+        case .colorTemperature: return .init(temperature: 5600, tint: 0)
         }
     }
 }

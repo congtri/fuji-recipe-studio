@@ -109,6 +109,13 @@ enum RecipeWriter {
                 sanitized.whiteBalance = .daylight
             }
 
+            // Kelvin is only part of the transfer when Color Temperature WB is
+            // active. Other modes neither write nor report it, and the stored
+            // Kelvin value is kept for when the user switches back.
+            if key == .whiteBalanceKelvin, sanitized.whiteBalance != .colorTemperature {
+                continue
+            }
+
             let value = sanitized.value(for: key)
             try validate(value, for: key, generation: generation)
             entries.append(WriteEntry(

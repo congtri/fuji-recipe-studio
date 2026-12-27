@@ -342,6 +342,88 @@ final class DomainTests: XCTestCase {
             SupportRules.options(for: .whiteBalance, on: .gen5)?.contains(WhiteBalance.autoAmbiancePriority.rawValue),
             true
         )
+        XCTAssertTrue(SupportRules.isWhiteBalanceSupported(.colorTemperature, on: .gen2))
+    }
+
+    // MARK: Color Temperature (Kelvin)
+
+    func testColorTemperatureCapabilitiesFallbacksMatchVerifiedSDKSpec() {
+        XCTAssertEqual(RecipeParameters().whiteBalanceKelvin, 5600)
+        XCTAssertTrue(ColorTemperatureCapabilities.documentedValues.contains(5600))
+        XCTAssertTrue(ColorTemperatureCapabilities.tenKelvinValues.contains(5600))
+        XCTAssertTrue(ColorTemperatureCapabilities.tenKelvinValues.contains(5610))
+        XCTAssertEqual(ColorTemperatureCapabilities.tenKelvinValues.first, 2500)
+        XCTAssertEqual(ColorTemperatureCapabilities.tenKelvinValues.last, 10000)
+
+        let xt4 = ColorTemperatureCapabilities.fallback(for: .xt4)
+        XCTAssertTrue(xt4.isSupported)
+        XCTAssertTrue(xt4.supports(5600))
+        XCTAssertTrue(xt4.supports(5610), "Newer than X-Pro3 supports 10 K increments")
+
+        let xpro3 = ColorTemperatureCapabilities.fallback(for: .xpro3)
+        XCTAssertTrue(xpro3.isSupported)
+        XCTAssertTrue(xpro3.supports(5600))
+        XCTAssertFalse(xpro3.supports(5610), "X-Pro3 uses the documented discrete values")
+        XCTAssertEqual(xpro3.nearest(to: 5610), 5600)
+
+        let connected = ColorTemperatureCapabilities.fromCamera(
+            supportsColorTemperatureMode: true,
+            temperatures: [5600, 3200, 5600, 99999]
+        )
+        XCTAssertTrue(connected.isSupported)
+        XCTAssertEqual(connected.supportedValues, [3200, 5600])
+        XCTAssertTrue(connected.supports(3200))
+        XCTAssertFalse(connected.supports(4000))
+        XCTAssertEqual(connected.nearest(to: 5100), 5600)
+
+        let noMode = ColorTemperatureCapabilities.fromCamera(
+            supportsColorTemperatureMode: false,
+            temperatures: [3200, 5600]
+        )
+        XCTAssertFalse(noMode.isSupported)
+        XCTAssertFalse(noMode.supports(5600))
+        XCTAssertEqual(ColorTemperatureCapabilities.unsupported.supportedValues, [])
+    }
+
+    func testColorTemperatureIsIncludedInPlanOnlyForColorTemperatureMode() throws {
+        var params = RecipeParameters()
+        params.whiteBalance = .colorTemperature
+        params.whiteBalanceKelvin = 5600
+        let plan = try RecipeWriter.plan(parameters: params, filmSimulation: .classicChrome, generation: .gen4)
+        let keys = plan.entries.map(\.key)
+        let wbIndex = try XCTUnwrap(keys.firstIndex(of: .parameter(.whiteBalance)))
+        let kelvinIndex = try XCTUnwrap(keys.firstIndex(of: .parameter(.whiteBalanceKelvin)))
+        XCTAssertLessThan(wbIndex, kelvinIndex, "White Balance mode must come before Kelvin in the plan")
+        XCTAssertEqual(plan.entries[kelvinIndex].valueText, "5600 K")
+        XCTAssertEqual(plan.entries[kelvinIndex].labelKey, "param.whiteBalanceKelvin.label")
+        XCTAssertFalse(plan.skipped.contains { $0.key == .whiteBalanceKelvin })
+        XCTAssertEqual(ParameterValue.whiteBalanceKelvin(5600).displayText, "5600 K")
+
+        // Switching to another WB mode hides/omits Kelvin from the transfer
+        // without discarding or reporting it as skipped.
+        params.whiteBalance = .shade
+        let daylight = try RecipeWriter.plan(parameters: params, filmSimulation: .classicChrome, generation: .gen4)
+        XCTAssertFalse(daylight.entries.contains { $0.key == .parameter(.whiteBalanceKelvin) })
+        XCTAssertFalse(daylight.skipped.contains { $0.key == .whiteBalanceKelvin })
+        XCTAssertEqual(daylight.sanitizedParameters.whiteBalanceKelvin, 5600)
+    }
+
+    func testInvalidKelvinValueIsRejectedByPlanAndModel() {
+        var params = RecipeParameters()
+        params.whiteBalance = .colorTemperature
+        params.whiteBalanceKelvin = 1200
+        XCTAssertThrowsError(try RecipeWriter.plan(parameters: params, filmSimulation: .classicChrome, generation: .gen4)) { error in
+            guard case CameraTransportError.writeFailed = error else {
+                return XCTFail("Expected writeFailed, got \(error)")
+            }
+        }
+
+        // The parameter setter clamps to the documented SDK range.
+        var clamped = RecipeParameters()
+        clamped.set(.whiteBalanceKelvin(12000), for: .whiteBalanceKelvin)
+        XCTAssertEqual(clamped.whiteBalanceKelvin, 10000)
+        clamped.set(.whiteBalanceKelvin(1000), for: .whiteBalanceKelvin)
+        XCTAssertEqual(clamped.whiteBalanceKelvin, 2500)
     }
 
     func testPickerOptionsHideUnsupportedValues() {

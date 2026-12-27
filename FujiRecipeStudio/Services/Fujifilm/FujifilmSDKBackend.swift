@@ -106,12 +106,17 @@ protocol FujifilmCameraSession: Sendable {
 
     func setDynamicRange(_ value: Int) async throws
     func setWBMode(_ value: Int) async throws
+    func setColorTemperature(_ kelvin: Int) async throws
     func setProp(operation: String, apiCode: Int, param: Int, values: [Int]) async throws
     func close() async
 
-    // Read-only getters used to inspect the camera's C1–C7 custom slots.
+    // Read-only getters used to inspect the camera's C1–C7 custom slots and
+    // verify White Balance transfers.
     func dynamicRange() async throws -> Int
     func wbMode() async throws -> Int
+    func whiteBalanceModes() async throws -> [Int]
+    func whiteBalanceColorTemperatures() async throws -> [Int]
+    func colorTemperature() async throws -> Int
     func readPropValue(operation: String, apiCode: Int, param: Int) async throws -> Int
     func readPropPair(operation: String, apiCode: Int, param: Int) async throws -> (Int, Int)
     func whiteBalanceTune(wbMode: Int) async throws -> (r: Int, b: Int)
@@ -129,6 +134,42 @@ protocol FujifilmCameraSession: Sendable {
     /// Downloads the camera's complete settings backup with
     /// `XSDK_GetBackupSettings` (read-only).
     func backupSettings() async throws -> Data
+}
+
+extension FujifilmCameraSession {
+    /// Older or partial session implementations report Color Temperature as
+    /// unsupported unless they explicitly implement the SDK calls.
+    func whiteBalanceModes() async throws -> [Int] {
+        throw FujifilmSDKError.callFailed(
+            operation: "XSDK_CapWBMode",
+            apiCode: FujifilmSDK.API.capWBMode,
+            errorCode: FujifilmSDKErrorCode.unsupported
+        )
+    }
+
+    func whiteBalanceColorTemperatures() async throws -> [Int] {
+        throw FujifilmSDKError.callFailed(
+            operation: "XSDK_CapWBColorTemp",
+            apiCode: FujifilmSDK.API.capWBColorTemp,
+            errorCode: FujifilmSDKErrorCode.unsupported
+        )
+    }
+
+    func setColorTemperature(_ kelvin: Int) async throws {
+        throw FujifilmSDKError.callFailed(
+            operation: "XSDK_SetWBColorTemp",
+            apiCode: FujifilmSDK.API.setWBColorTemp,
+            errorCode: FujifilmSDKErrorCode.unsupported
+        )
+    }
+
+    func colorTemperature() async throws -> Int {
+        throw FujifilmSDKError.callFailed(
+            operation: "XSDK_GetWBColorTemp",
+            apiCode: FujifilmSDK.API.getWBColorTemp,
+            errorCode: FujifilmSDKErrorCode.unsupported
+        )
+    }
 }
 
 // MARK: - Live SDK backend
@@ -345,6 +386,24 @@ actor LiveFujifilmCameraSession: FujifilmCameraSession {
         }
     }
 
+    private func requireWBColorTemperature(_ operation: String, apiCode: Int) throws {
+        guard fuji_sdk_has_wb_color_temp() != 0 else {
+            throw FujifilmSDKError.callFailed(
+                operation: operation,
+                apiCode: apiCode,
+                errorCode: FujifilmSDKErrorCode.unsupported
+            )
+        }
+    }
+
+    func setColorTemperature(_ kelvin: Int) async throws {
+        try requireWBColorTemperature("XSDK_SetWBColorTemp", apiCode: FujifilmSDK.API.setWBColorTemp)
+        let handle = self.handle
+        try await perform("XSDK_SetWBColorTemp") {
+            fuji_sdk_set_wb_color_temp(handle, kelvin)
+        }
+    }
+
     func setProp(operation: String, apiCode: Int, param: Int, values: [Int]) async throws {
         let handle = self.handle
         switch values.count {
@@ -397,6 +456,54 @@ actor LiveFujifilmCameraSession: FujifilmCameraSession {
         var value = 0
         try await perform("XSDK_GetWBMode") {
             fuji_sdk_get_wb_mode(handle, &value)
+        }
+        return value
+    }
+
+    func whiteBalanceModes() async throws -> [Int] {
+        try requireWBColorTemperature("XSDK_CapWBMode", apiCode: FujifilmSDK.API.capWBMode)
+        let handle = self.handle
+        var count = 0
+        try await perform("XSDK_CapWBMode") {
+            fuji_sdk_cap_wb_mode(handle, nil, 0, &count)
+        }
+        guard count > 0 else { return [] }
+        var modes = [Int](repeating: 0, count: count)
+        var fetched = 0
+        try await perform("XSDK_CapWBMode") {
+            fuji_sdk_cap_wb_mode(handle, &modes, count, &fetched)
+        }
+        if fetched < modes.count {
+            modes.removeLast(modes.count - fetched)
+        }
+        return modes
+    }
+
+    func whiteBalanceColorTemperatures() async throws -> [Int] {
+        try requireWBColorTemperature("XSDK_CapWBColorTemp", apiCode: FujifilmSDK.API.capWBColorTemp)
+        let handle = self.handle
+        var count = 0
+        try await perform("XSDK_CapWBColorTemp") {
+            fuji_sdk_cap_wb_color_temp(handle, nil, 0, &count)
+        }
+        guard count > 0 else { return [] }
+        var values = [Int](repeating: 0, count: count)
+        var fetched = 0
+        try await perform("XSDK_CapWBColorTemp") {
+            fuji_sdk_cap_wb_color_temp(handle, &values, count, &fetched)
+        }
+        if fetched < values.count {
+            values.removeLast(values.count - fetched)
+        }
+        return values
+    }
+
+    func colorTemperature() async throws -> Int {
+        try requireWBColorTemperature("XSDK_GetWBColorTemp", apiCode: FujifilmSDK.API.getWBColorTemp)
+        let handle = self.handle
+        var value = 0
+        try await perform("XSDK_GetWBColorTemp") {
+            fuji_sdk_get_wb_color_temp(handle, &value)
         }
         return value
     }

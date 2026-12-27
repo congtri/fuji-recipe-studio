@@ -163,6 +163,10 @@ private struct TransferDetailPanel: View {
             : LF("transfer.overwriteButton", slot.title)
     }
 
+    private var isReadingOrLoading: Bool {
+        appState.isReadingCameraSlots || appState.isLoadingCameraData
+    }
+
     var body: some View {
         let slot = selectedSlot
 
@@ -217,11 +221,14 @@ private struct TransferDetailPanel: View {
 
     @ViewBuilder
     private func currentRecipeSection(for slot: CameraSlot) -> some View {
-        VStack(alignment: .leading, spacing: compact ? 3 : 5) {
-            sectionHeading(LF("transfer.currentRecipeHeading", slot.title), identifier: "transfer.currentRecipeHeading")
+        let name = slot.recipe?.name ?? L("transfer.slot.empty")
+        VStack(alignment: .leading, spacing: compact ? 4 : 6) {
+            sectionSummary(
+                LF("transfer.currentRecipeHeading", name),
+                identifier: "transfer.currentRecipeSummary"
+            )
 
-            if let slotRecipe = slot.recipe {
-                recipeName(slotRecipe.name, identifier: "transfer.slotRecipeName")
+            if slot.recipe != nil {
                 if let plan = appState.selectedSlotPlan {
                     entriesView(for: plan, identifier: "transfer.parameterList")
                     if !plan.skipped.isEmpty {
@@ -230,12 +237,6 @@ private struct TransferDetailPanel: View {
                 } else {
                     invalidPlanText()
                 }
-            } else {
-                Text(LF("transfer.slotEmptyDetail", slot.title))
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("transfer.slotEmptyDetail")
             }
         }
     }
@@ -243,9 +244,11 @@ private struct TransferDetailPanel: View {
     @ViewBuilder
     private func newRecipeSection(alwaysShowNote: Bool) -> some View {
         let plan = appState.writePlan
-        VStack(alignment: .leading, spacing: compact ? 3 : 5) {
-            sectionHeading(L("transfer.newRecipeHeading"), identifier: "transfer.newRecipeHeading")
-            recipeName(appState.currentRecipe.name, identifier: "transfer.newRecipeName")
+        VStack(alignment: .leading, spacing: compact ? 4 : 6) {
+            sectionSummary(
+                LF("transfer.newRecipeHeading", appState.currentRecipe.name),
+                identifier: "transfer.newRecipeSummary"
+            )
             entriesView(for: plan, identifier: "transfer.newParameterList")
             if alwaysShowNote || !plan.skipped.isEmpty {
                 skippedNoteView(for: plan, identifier: "transfer.newSkippedNote")
@@ -253,20 +256,12 @@ private struct TransferDetailPanel: View {
         }
     }
 
-    private func sectionHeading(_ title: String, identifier: String) -> some View {
+    private func sectionSummary(_ title: String, identifier: String) -> some View {
         Text(title)
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(Color.textSecondary)
-            .lineLimit(1)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier(identifier)
-    }
-
-    private func recipeName(_ name: String, identifier: String) -> some View {
-        Text(name)
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(Color.textPrimary)
             .lineLimit(2)
+            .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier(identifier)
     }
 
@@ -275,8 +270,8 @@ private struct TransferDetailPanel: View {
         if plan.entries.isEmpty {
             invalidPlanText()
         } else {
-            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: compact ? 1 : 3) {
-                ForEach(plan.entries) { entry in
+            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: compact ? 2 : 3) {
+                ForEach(Array(plan.entries.enumerated()), id: \.element.id) { index, entry in
                     GridRow {
                         Text(L(entry.labelKey))
                             .font(.system(size: 11.5, weight: .regular))
@@ -288,6 +283,12 @@ private struct TransferDetailPanel: View {
                             .monospacedDigit()
                             .foregroundStyle(Color.textPrimary)
                             .lineLimit(1)
+                    }
+                    if index < plan.entries.count - 1 {
+                        GridRow {
+                            DottedSeparator()
+                                .gridCellColumns(2)
+                        }
                     }
                 }
             }
@@ -342,8 +343,33 @@ private struct TransferDetailPanel: View {
         return false
     }
 
+    private func progressText(for progress: CameraWriteProgress) -> String {
+        switch progress {
+        case .preparing:
+            return L("transfer.progress.preparing")
+        case .writingWhiteBalanceMode:
+            return L("transfer.progress.whiteBalanceMode")
+        case .writingColorTemperature(let kelvin):
+            return LF("transfer.progress.colorTemperatureFormat", ParameterFormatter.kelvin(kelvin))
+        case .verifyingColorTemperature(let kelvin):
+            return LF("transfer.progress.verifyingColorTemperatureFormat", ParameterFormatter.kelvin(kelvin))
+        }
+    }
+
     private var footer: some View {
         VStack(alignment: .leading, spacing: 7) {
+            if let progress = appState.transferProgress {
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .controlSize(.mini)
+                    Text(progressText(for: progress))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("transfer.progress")
+                }
+            }
             if let status = appState.transferStatus {
                 Text(status)
                     .font(.system(size: 11, weight: .medium))
@@ -363,18 +389,18 @@ private struct TransferDetailPanel: View {
                     appState.readCameraSlots()
                 } label: {
                     HStack(spacing: 5) {
-                        if appState.isReadingCameraSlots {
+                        if isReadingOrLoading {
                             ProgressView()
                                 .controlSize(.mini)
                         } else {
                             Image(systemName: "arrow.down.circle")
                                 .font(.system(size: 10, weight: .semibold))
                         }
-                        Text(L(appState.isReadingCameraSlots ? "transfer.reading" : "transfer.readButton"))
+                        Text(L(isReadingOrLoading ? "transfer.reading" : "transfer.readButton"))
                     }
                 }
                 .buttonStyle(.appBordered)
-                .disabled(!appState.isConnected || appState.isReadingCameraSlots)
+                .disabled(!appState.isConnected || isReadingOrLoading)
                 .help(L("transfer.readHelp"))
                 .accessibilityIdentifier("transfer.readButton")
 
@@ -384,9 +410,28 @@ private struct TransferDetailPanel: View {
                     Text(primaryButtonTitle)
                 }
                 .buttonStyle(.appProminent)
-                .disabled(!appState.hasValidWritePlan || appState.isReadingCameraSlots)
+                .disabled(!appState.hasValidWritePlan || isReadingOrLoading)
                 .accessibilityIdentifier("transfer.writeButton")
             }
         }
+    }
+}
+
+/// Light-gray dotted rule between recipe setting rows.
+private struct DottedSeparator: View {
+    var body: some View {
+        GeometryReader { proxy in
+            Path { path in
+                let y = proxy.size.height / 2
+                path.move(to: CGPoint(x: 0.5, y: y))
+                path.addLine(to: CGPoint(x: max(0.5, proxy.size.width - 0.5), y: y))
+            }
+            .stroke(
+                Color.line,
+                style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [0.1, 4.5])
+            )
+        }
+        .frame(height: 2)
+        .accessibilityHidden(true)
     }
 }

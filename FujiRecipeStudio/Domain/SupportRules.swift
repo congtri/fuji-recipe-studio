@@ -28,7 +28,7 @@ extension WhiteBalance {
         case .autoAmbiancePriority, .autoWhitePriority:
             return .gen5
         case .daylight, .auto, .shade, .fluorescent1, .fluorescent2, .fluorescent3,
-             .incandescent, .underwater:
+             .incandescent, .underwater, .colorTemperature:
             return .gen2
         }
     }
@@ -118,6 +118,9 @@ enum SupportRules {
             return isFilmSimulationSupported(film, on: generation)
         case (.whiteBalance, .whiteBalance(let wb)):
             return isWhiteBalanceSupported(wb, on: generation)
+        case (.whiteBalanceKelvin, .whiteBalanceKelvin(let kelvin)):
+            return isSupported(key, on: generation)
+                && ColorTemperatureCapabilities.referenceRange.contains(kelvin)
         default:
             return isSupported(key, on: generation)
         }

@@ -34,6 +34,7 @@ enum WhiteBalance: String, Codable, CaseIterable, Identifiable, Sendable {
     case fluorescent3 = "Fluorescent 3"
     case incandescent = "Incandescent"
     case underwater = "Underwater"
+    case colorTemperature = "Color Temperature"
 
     var id: String { rawValue }
 }
@@ -83,7 +84,15 @@ enum GrainSize: String, Codable, CaseIterable, Identifiable, Sendable {
 /// Every parameter is stored, even when the current camera model does not
 /// support it, so switching models never loses data.
 struct RecipeParameters: Codable, Equatable, Sendable {
+    /// Default manual Color Temperature used by recipes that do not store
+    /// their own Kelvin value. 5600 K is a documented SDK constant.
+    static let defaultWhiteBalanceKelvin = 5600
+
     var whiteBalance: WhiteBalance = .daylight
+    /// Manual white balance color temperature in Kelvin (2500...10000).
+    /// Stored separately from the White Balance mode so switching modes keeps
+    /// the last configured value.
+    var whiteBalanceKelvin: Int = RecipeParameters.defaultWhiteBalanceKelvin
     var wbShiftR: Int = 3                     // -9...9
     var wbShiftB: Int = -4                    // -9...9
     var dynamicRange: DynamicRange = .dr400
@@ -106,7 +115,7 @@ struct RecipeParameters: Codable, Equatable, Sendable {
     init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case whiteBalance, wbShiftR, wbShiftB, dynamicRange, dRangePriority, areaOptimalDRange
+        case whiteBalance, whiteBalanceKelvin, wbShiftR, wbShiftB, dynamicRange, dRangePriority, areaOptimalDRange
         case highlight, shadow, color, sharpness, clarity, highISONR
         case monochromaticWC, monochromaticMG
         case colorChromeEffect, colorChromeFXBlue, grainRoughness, grainSize, smoothSkin
@@ -119,6 +128,12 @@ struct RecipeParameters: Codable, Equatable, Sendable {
         let defaults = RecipeParameters()
 
         whiteBalance = (try? c.decode(WhiteBalance.self, forKey: .whiteBalance)) ?? defaults.whiteBalance
+        whiteBalanceKelvin = Self.decodeClamped(
+            c,
+            .whiteBalanceKelvin,
+            default: defaults.whiteBalanceKelvin,
+            range: ColorTemperatureCapabilities.referenceRange
+        )
         wbShiftR = Self.decodeClamped(c, .wbShiftR, default: defaults.wbShiftR, range: -9...9)
         wbShiftB = Self.decodeClamped(c, .wbShiftB, default: defaults.wbShiftB, range: -9...9)
         dynamicRange = (try? c.decode(DynamicRange.self, forKey: .dynamicRange)) ?? defaults.dynamicRange

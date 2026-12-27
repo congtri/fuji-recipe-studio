@@ -749,6 +749,74 @@
         }
       }
     },
+    "error.kelvinModeVerificationFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed: Camera did not keep Color Temperature white balance mode."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thất bại: Máy ảnh không giữ chế độ cân bằng trắng Nhiệt độ màu."
+          }
+        }
+      }
+    },
+    "error.kelvinOutOfRange": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed: Color Temperature %@ is not supported by this camera (%@–%@ available)."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thất bại: Nhiệt độ màu %@ không được máy ảnh này hỗ trợ (khả dụng %@–%@)."
+          }
+        }
+      }
+    },
+    "error.kelvinRejected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed: Camera rejected Color Temperature %@."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thất bại: Máy ảnh từ chối nhiệt độ màu %@."
+          }
+        }
+      }
+    },
+    "error.kelvinVerificationFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed: Camera reported Color Temperature %@ instead of %@."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thất bại: Máy ảnh báo nhiệt độ màu %@ thay vì %@."
+          }
+        }
+      }
+    },
     "error.notConnected": {
       "extractionState": "manual",
       "localizations": {
@@ -2245,6 +2313,23 @@
         }
       }
     },
+    "param.whiteBalanceKelvin.label": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color Temperature"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhiệt độ màu"
+          }
+        }
+      }
+    },
     "preview.addPhotoFailed": {
       "extractionState": "manual",
       "localizations": {
@@ -2568,6 +2653,23 @@
         }
       }
     },
+    "profiles.action.retry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thử lại"
+          }
+        }
+      }
+    },
     "profiles.backup.button": {
       "extractionState": "manual",
       "localizations": {
@@ -2755,70 +2857,70 @@
         }
       }
     },
-    "profiles.defaultBadge": {
+    "profiles.empty.message": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Default"
+            "value": "Connect a Fujifilm camera via USB to view its information. It will be loaded automatically."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mặc định"
+            "value": "Kết nối máy ảnh Fujifilm qua USB để xem thông tin. Thông tin sẽ được tải tự động."
           }
         }
       }
     },
-    "profiles.defaultProfileButton": {
+    "profiles.empty.title": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Default profile"
+            "value": "No camera connected"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hồ sơ mặc định"
+            "value": "Chưa kết nối máy ảnh"
           }
         }
       }
     },
-    "profiles.delete": {
+    "profiles.error.infoTitle": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete profile"
+            "value": "Camera information unavailable"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Xóa hồ sơ"
+            "value": "Không có thông tin máy ảnh"
           }
         }
       }
     },
-    "profiles.empty": {
+    "profiles.error.title": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No camera profiles."
+            "value": "Camera connection failed"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Không có hồ sơ máy ảnh."
+            "value": "Kết nối máy ảnh thất bại"
           }
         }
       }
@@ -2857,70 +2959,121 @@
         }
       }
     },
-    "profiles.field.name": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Profile name"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tên hồ sơ"
-          }
-        }
-      }
-    },
-    "profiles.field.namePlaceholder": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Profile name"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tên hồ sơ"
-          }
-        }
-      }
-    },
-    "profiles.firmwarePlaceholder": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter the version shown on the camera"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nhập phiên bản hiển thị trên máy ảnh"
-          }
-        }
-      }
-    },
     "profiles.hint": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Each profile is tied to a camera model and shows which settings it supports"
+            "value": "Live information reported by the connected camera"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mỗi hồ sơ gắn với một dòng máy ảnh và cho biết các thiết lập được hỗ trợ"
+            "value": "Thông tin trực tiếp do máy ảnh đang kết nối cung cấp"
+          }
+        }
+      }
+    },
+    "profiles.info.connection": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kết nối"
+          }
+        }
+      }
+    },
+    "profiles.info.name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camera name"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tên máy ảnh"
+          }
+        }
+      }
+    },
+    "profiles.info.serial": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serial number"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Số máy"
+          }
+        }
+      }
+    },
+    "profiles.info.series": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Series"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dòng sản phẩm"
+          }
+        }
+      }
+    },
+    "profiles.info.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có"
+          }
+        }
+      }
+    },
+    "profiles.info.unavailableMessage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connected camera did not return its information. Try again."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Máy ảnh đang kết nối không trả về thông tin. Hãy thử lại."
           }
         }
       }
@@ -2993,6 +3146,40 @@
         }
       }
     },
+    "profiles.section.device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device information"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thông tin thiết bị"
+          }
+        }
+      }
+    },
+    "profiles.section.settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supported settings"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thiết lập được hỗ trợ"
+          }
+        }
+      }
+    },
     "profiles.setDefault": {
       "extractionState": "manual",
       "localizations": {
@@ -3006,6 +3193,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Đặt làm mặc định"
+          }
+        }
+      }
+    },
+    "profiles.state.connecting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for a connected camera…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang tìm máy ảnh được kết nối…"
+          }
+        }
+      }
+    },
+    "profiles.state.loading": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading camera information…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang đọc thông tin máy ảnh…"
           }
         }
       }
@@ -3033,7 +3254,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Camera Profiles"
+            "value": "Camera Profile"
           }
         },
         "vi": {
@@ -3322,7 +3543,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Camera Profiles"
+            "value": "Camera Profile"
           }
         },
         "vi": {
@@ -3985,13 +4206,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "FUJI RECIPE STUDIO · FUJIFILM CAMERA SDK · CONNECT VIA USB"
+            "value": "FUJI RECIPE STUDIO · CONNECT VIA USB"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "FUJI RECIPE STUDIO · FUJIFILM CAMERA SDK · KẾT NỐI QUA USB"
+            "value": "FUJI RECIPE STUDIO · KẾT NỐI QUA USB"
           }
         }
       }
@@ -4019,13 +4240,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "STUDIO · FUJIFILM SDK"
+            "value": "STUDIO"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "STUDIO · FUJIFILM SDK"
+            "value": "STUDIO"
           }
         }
       }
@@ -4591,6 +4812,23 @@
         }
       }
     },
+    "tooltip.whiteBalanceKelvin": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual white balance color temperature in Kelvin. Shown only when White Balance is Color Temperature; the value is kept when another mode is selected."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhiệt độ màu cân bằng trắng thủ công tính bằng Kelvin. Chỉ hiển thị khi Cân bằng trắng là Nhiệt độ màu; giá trị được giữ lại khi chọn chế độ khác."
+          }
+        }
+      }
+    },
     "transfer.allSupported": {
       "extractionState": "manual",
       "localizations": {
@@ -4648,13 +4886,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Current recipe · %@"
+            "value": "Current recipe of camera: %@"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Công thức hiện tại · %@"
+            "value": "Công thức hiện tại của máy ảnh: %@"
           }
         }
       }
@@ -4727,19 +4965,53 @@
         }
       }
     },
+    "transfer.kelvinAppliedUnverifiedFormat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applied (unverified): Color Temperature %@."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã áp dụng (chưa xác minh): Nhiệt độ màu %@."
+          }
+        }
+      }
+    },
+    "transfer.kelvinVerifiedFormat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verified: Color Temperature %@."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã xác minh: Nhiệt độ màu %@."
+          }
+        }
+      }
+    },
     "transfer.newRecipeHeading": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New recipe to write"
+            "value": "New recipe to write: %@"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Công thức mới sẽ ghi"
+            "value": "Công thức mới sẽ ghi: %@"
           }
         }
       }
@@ -4825,6 +5097,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ghi đè %@"
+          }
+        }
+      }
+    },
+    "transfer.progress.colorTemperatureFormat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing Color Temperature %@…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang ghi Nhiệt độ màu %@…"
+          }
+        }
+      }
+    },
+    "transfer.progress.preparing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing to write…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chuẩn bị ghi…"
+          }
+        }
+      }
+    },
+    "transfer.progress.verifyingColorTemperatureFormat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifying Color Temperature %@…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang xác minh Nhiệt độ màu %@…"
+          }
+        }
+      }
+    },
+    "transfer.progress.whiteBalanceMode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setting White Balance mode…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang đặt chế độ cân bằng trắng…"
           }
         }
       }
@@ -4944,23 +5284,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chưa có công thức"
-          }
-        }
-      }
-    },
-    "transfer.slotEmptyDetail": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No recipe is stored in %@."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chưa có công thức nào trong %@."
           }
         }
       }

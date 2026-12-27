@@ -177,7 +177,7 @@ final class FujiRecipeStudioUITests: XCTestCase {
         let sidebarDestinations: [(String, String)] = [
             ("sidebar.transfer", "Camera Transfer"),
             ("sidebar.library", "Recipe Library"),
-            ("sidebar.profiles", "Camera Profiles"),
+            ("sidebar.profiles", "Camera Profile"),
             ("sidebar.settings", "Settings")
         ]
         for (sidebarID, expected) in sidebarDestinations {
@@ -191,7 +191,7 @@ final class FujiRecipeStudioUITests: XCTestCase {
         let shortcutDestinations: [(String, String)] = [
             ("3", "Camera Transfer"),
             ("4", "Recipe Library"),
-            ("5", "Camera Profiles")
+            ("5", "Camera Profile")
         ]
         for (key, expected) in shortcutDestinations {
             pressCommand(key)
@@ -271,6 +271,67 @@ final class FujiRecipeStudioUITests: XCTestCase {
         XCTAssertTrue(waitUntil { !self.element("param.monochromaticMG.group").exists })
     }
 
+    // MARK: - 3b. White Balance Color Temperature (Kelvin)
+
+    func testColorTemperatureShowsKelvinSliderPreservesValueAndTransfersKelvin() {
+        waitFor(element("param.whiteBalance.picker"))
+        XCTAssertFalse(element("param.whiteBalanceKelvin.group").exists, "Kelvin slider is hidden for non-Kelvin modes")
+
+        clickMenuOption(identifier: "param.whiteBalance.picker", optionTitle: "Color Temperature")
+        waitFor(element("param.whiteBalanceKelvin.slider"))
+        waitForText("param.whiteBalanceKelvin.value", equals: "5600 K")
+
+        // Adjusting the slider updates the readout and recipe state immediately.
+        let slider = element("param.whiteBalanceKelvin.slider")
+        slider.adjust(toNormalizedSliderPosition: 0.5)
+        XCTAssertTrue(
+            waitUntil(timeout: 4) { self.text("param.whiteBalanceKelvin.value") != "5600 K" },
+            "Moving the Kelvin slider should update the value, got '\(text("param.whiteBalanceKelvin.value"))'"
+        )
+        let adjustedKelvin = text("param.whiteBalanceKelvin.value")
+        XCTAssertTrue(adjustedKelvin.hasSuffix(" K"), "Kelvin readout was '\(adjustedKelvin)'")
+
+        // Switching away hides the slider but keeps the configured Kelvin value.
+        clickMenuOption(identifier: "param.whiteBalance.picker", optionTitle: "Daylight")
+        XCTAssertTrue(waitUntil { !self.element("param.whiteBalanceKelvin.slider").exists })
+        clickMenuOption(identifier: "param.whiteBalance.picker", optionTitle: "Color Temperature")
+        waitFor(element("param.whiteBalanceKelvin.slider"))
+        waitForText("param.whiteBalanceKelvin.value", equals: adjustedKelvin)
+
+        // Saving and reopening the recipe restores the Kelvin value.
+        element("toolbar.save").click()
+        let noticeOK = app.sheets.buttons["OK"].firstMatch
+        if noticeOK.waitForExistence(timeout: 1.5) {
+            noticeOK.click()
+            XCTAssertTrue(waitUntil(timeout: 4) { !noticeOK.exists })
+        }
+        XCTAssertTrue(waitUntil { !self.element("toolbar.unsaved").exists })
+        element("sidebar.library").click()
+        waitForText("toolbar.screenTitle", equals: "Recipe Library")
+        waitFor(element("library.open.Classic Cuban Negative"))
+        element("library.open.Classic Cuban Negative").click()
+        waitFor(element("toolbar.recipeName"))
+        waitFor(element("param.whiteBalanceKelvin.slider"))
+        waitForText("param.whiteBalanceKelvin.value", equals: adjustedKelvin)
+
+        // The transfer summary includes WB mode and Kelvin; writing verifies it.
+        element("sidebar.transfer").click()
+        waitForText("toolbar.screenTitle", equals: "Camera Transfer")
+        waitFor(element("transfer.newParameterList"))
+        XCTAssertTrue(hasStaticText("Color Temperature"))
+        XCTAssertTrue(hasStaticText(adjustedKelvin), "Transfer summary should show '\(adjustedKelvin)'")
+        let writeButton = element("transfer.writeButton")
+        waitFor(writeButton)
+        writeButton.click()
+        waitFor(element("transfer.status"))
+        XCTAssertTrue(
+            waitUntil(timeout: 5) {
+                self.text("transfer.status").contains("Verified: Color Temperature \(adjustedKelvin).")
+            },
+            "Transfer status was '\(text("transfer.status"))'"
+        )
+    }
+
     // MARK: - 4. Write to an empty slot
 
     func testWriteToEmptySlotUpdatesSlotAndShowsStatus() {
@@ -304,31 +365,28 @@ final class FujiRecipeStudioUITests: XCTestCase {
         element("sidebar.transfer").click()
         waitForText("toolbar.screenTitle", equals: "Camera Transfer")
 
-        // Connected with C4 empty and selected by default: the current section
-        // reports the empty slot, and the new recipe section still shows the
-        // Recipe Editor recipe.
-        waitFor(element("transfer.slotEmptyDetail"))
-        XCTAssertTrue(text("transfer.slotEmptyDetail").contains("C4"), "empty detail was '\(text("transfer.slotEmptyDetail"))'")
-        XCTAssertTrue(text("transfer.currentRecipeHeading").contains("C4"), "heading was '\(text("transfer.currentRecipeHeading"))'")
-        XCTAssertFalse(element("transfer.slotRecipeName").exists)
-        waitFor(element("transfer.newRecipeHeading"))
-        XCTAssertEqual(text("transfer.newRecipeName"), "Classic Cuban Negative")
+        // Camera information belongs to the Camera Profile tab, not here.
+        XCTAssertFalse(element("transfer.cameraInfo").exists)
+        XCTAssertFalse(hasStaticText("Serial number"), "Camera Transfer must not show camera information")
+        XCTAssertFalse(hasStaticText("STUB-XT4"), "Camera Transfer must not show camera information")
+
+        // Connected with C4 empty and selected by default: the current recipe
+        // line includes the slot state, and the new recipe line includes the
+        // Recipe Editor recipe name.
+        waitForText("transfer.currentRecipeSummary", equals: "Current recipe of camera: Empty")
+        waitForText("transfer.newRecipeSummary", equals: "New recipe to write: Classic Cuban Negative")
         waitFor(element("transfer.newParameterList"))
 
         // Selecting C3 shows the recipe stored in that slot in the current
         // section, while the new recipe section keeps the editor recipe.
         element("transfer.slot.3").click()
-        waitFor(element("transfer.slotRecipeName"))
-        XCTAssertTrue(waitUntil { self.text("transfer.slotRecipeName") == "Nostalgic Negative" }, "name was '\(text("transfer.slotRecipeName"))'")
+        waitForText("transfer.currentRecipeSummary", equals: "Current recipe of camera: Nostalgic Negative")
         XCTAssertTrue(hasStaticText("Classic Chrome"), "C3's stored film simulation should be shown")
-        XCTAssertFalse(element("transfer.slotEmptyDetail").exists)
-        XCTAssertEqual(text("transfer.newRecipeName"), "Classic Cuban Negative")
-        XCTAssertTrue(text("transfer.currentRecipeHeading").contains("C3"), "heading was '\(text("transfer.currentRecipeHeading"))'")
+        XCTAssertEqual(text("transfer.newRecipeSummary"), "New recipe to write: Classic Cuban Negative")
 
         // Selecting C1 shows C1's stored recipe.
         element("transfer.slot.1").click()
-        XCTAssertTrue(waitUntil { self.text("transfer.slotRecipeName") == "Classic Cuban Negative" }, "name was '\(text("transfer.slotRecipeName"))'")
-        XCTAssertTrue(text("transfer.currentRecipeHeading").contains("C1"), "heading was '\(text("transfer.currentRecipeHeading"))'")
+        waitForText("transfer.currentRecipeSummary", equals: "Current recipe of camera: Classic Cuban Negative")
     }
 
     // MARK: - 5. Overwrite a filled slot with confirmation
@@ -449,47 +507,35 @@ final class FujiRecipeStudioUITests: XCTestCase {
         waitFor(element("library.empty"))
     }
 
-    // MARK: - 8. Profiles: rename validation and default
+    // MARK: - 8. Camera Profile: connected camera information
 
-    func testProfilesRenameValidationAndSetDefault() {
+    func testCameraProfileShowsConnectedCameraInformation() {
         element("sidebar.profiles").click()
-        waitForText("toolbar.screenTitle", equals: "Camera Profiles")
-        waitFor(element("profiles.row.0"))
-        waitFor(element("profiles.nameField"))
+        waitForText("toolbar.screenTitle", equals: "Camera Profile")
 
-        // Default profile: Set as default is disabled with the "Default profile" label.
-        XCTAssertEqual(element("profiles.setDefault").label, "Default profile")
-        XCTAssertFalse(element("profiles.setDefault").isEnabled)
-        XCTAssertEqual(element("profiles.nameField").value as? String, "X-T4 · Default")
+        // The demo camera's real transport-reported information is loaded
+        // automatically once the connection is established.
+        waitFor(element("profiles.cameraHeader"))
+        waitForText("profiles.cameraName", equals: "X-T4")
+        waitForText("profiles.cameraSeries", equals: "X Series")
+        waitForText("profiles.info.name", equals: "X-T4")
+        waitForText("profiles.info.model", equals: "X-T4")
+        waitForText("profiles.info.series", equals: "X Series")
+        waitForText("profiles.info.firmware", equals: "1.42")
+        waitForText("profiles.info.serial", equals: "STUB-XT4")
+        waitForText("profiles.info.connection", equals: "Demo")
+        waitFor(element("profiles.supportedSettings"))
 
-        // Empty name is rejected with an inline message.
-        let nameField = element("profiles.nameField")
-        nameField.click()
-        app.typeKey("a", modifierFlags: .command)
-        app.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
-        app.typeKey(XCUIKeyboardKey.return.rawValue, modifierFlags: [])
-        waitFor(element("profiles.nameError"))
-
-        // Restore a valid name on submit.
-        nameField.click()
-        app.typeKey("a", modifierFlags: .command)
-        nameField.typeText("Studio Camera")
-        app.typeKey(XCUIKeyboardKey.return.rawValue, modifierFlags: [])
-        XCTAssertTrue(waitUntil { !self.element("profiles.nameError").exists }, "Name error should clear after a valid name")
-        XCTAssertTrue(waitUntil { self.element("profiles.row.0").label.contains("Studio Camera") }, "Renamed profile should update its row")
-
-        // Select the second profile and make it default.
-        element("profiles.row.1").click()
-        XCTAssertTrue(waitUntil { self.element("profiles.setDefault").label == "Set as default" })
-        element("profiles.setDefault").click()
-        XCTAssertTrue(waitUntil { self.element("profiles.setDefault").label == "Default profile" })
-        XCTAssertTrue(waitUntil { self.element("profiles.row.1").label.contains("Default") })
-        XCTAssertTrue(waitUntil { !self.element("profiles.row.0").label.contains("Default") })
+        // The static profile editor is gone.
+        XCTAssertFalse(element("profiles.row.0").exists)
+        XCTAssertFalse(element("profiles.nameField").exists)
+        XCTAssertFalse(element("profiles.setDefault").exists)
+        XCTAssertFalse(element("profiles.emptyState").exists)
     }
 
     func testProfileBackupSavesAllCameraSettings() {
         element("sidebar.profiles").click()
-        waitForText("toolbar.screenTitle", equals: "Camera Profiles")
+        waitForText("toolbar.screenTitle", equals: "Camera Profile")
         waitFor(element("profiles.backupButton"))
         let button = element("profiles.backupButton")
         XCTAssertTrue(waitUntil(timeout: 8) { button.isEnabled }, "Backup button should be enabled once the matching camera is connected")
@@ -852,7 +898,7 @@ final class FujiRecipeStudioUITests: XCTestCase {
             waitUntil(timeout: 5) { self.text("transfer.status").contains("Read 7 camera slots from the camera.") },
             "Read status was '\(text("transfer.status"))'"
         )
-        XCTAssertTrue(waitUntil(timeout: 4) { self.text("transfer.usedPill").contains("1 / 7 used") })
+        XCTAssertTrue(waitUntil(timeout: 4) { self.text("transfer.usedPill").contains("4 / 7 used") })
         XCTAssertTrue(text("transfer.slot.4").contains("Classic Cuban Negative"))
     }
 

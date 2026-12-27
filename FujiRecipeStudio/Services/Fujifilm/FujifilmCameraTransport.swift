@@ -23,6 +23,7 @@ actor FujifilmCameraTransport: CameraTransport {
 
     private var session: (any FujifilmCameraSession)?
     private var connectedModel: CameraModel?
+    private var connectedDeviceInfo: FujifilmDeviceInfo?
     private var monitorTask: Task<Void, Never>?
     /// Last state emitted on `connectionState`.
     private(set) var lastConnectionState: CameraConnectionState?
@@ -95,6 +96,7 @@ actor FujifilmCameraTransport: CameraTransport {
             await active.close()
             session = nil
             connectedModel = nil
+            connectedDeviceInfo = nil
         }
         switchedToPCPriority = false
         if initialized {
@@ -174,6 +176,7 @@ actor FujifilmCameraTransport: CameraTransport {
 
             session = candidate
             connectedModel = model
+            connectedDeviceInfo = info
             opened = nil
             emit(.connected(model: model))
             return true
@@ -191,12 +194,67 @@ actor FujifilmCameraTransport: CameraTransport {
         if session != nil {
             session = nil
             connectedModel = nil
+            connectedDeviceInfo = nil
             switchedToPCPriority = false
             emit(.notConnected)
         }
     }
 
     // MARK: Reading
+
+    /// Camera identity, series and firmware reported when the session opened.
+    func readCameraInformation() async throws -> CameraInformation {
+        guard let session, let model = connectedModel else {
+            throw CameraTransportError.notConnected
+        }
+        let info: FujifilmDeviceInfo
+        if let connectedDeviceInfo {
+            info = connectedDeviceInfo
+        } else {
+            do {
+                info = try await session.deviceInfo()
+                connectedDeviceInfo = info
+            } catch let error as FujifilmSDKError {
+                if error.isConnectionLost {
+                    await dropSession(session)
+                    throw CameraTransportError.backupFailed(L("error.cameraDisconnected"))
+                }
+                throw CameraTransportError.backupFailed(error.errorDescription ?? error.localizedDescription)
+            }
+        }
+        let name = info.product.trimmingCharacters(in: .whitespacesAndNewlines)
+        return CameraInformation(
+            name: name.isEmpty ? model.displayName : name,
+            model: model,
+            series: model.seriesName,
+            firmwareVersion: info.firmware,
+            serialNumber: info.serialNumber,
+            interfaceType: info.interfaceType
+        )
+    }
+
+    /// Reads the camera's White Balance Color Temperature capabilities through
+    /// the documented SDK capability queries.
+    func readColorTemperatureCapabilities() async throws -> ColorTemperatureCapabilities {
+        guard let session else { throw CameraTransportError.notConnected }
+        do {
+            let modes = try await session.whiteBalanceModes()
+            let temperatures = try await session.whiteBalanceColorTemperatures()
+            return ColorTemperatureCapabilities.fromCamera(
+                supportsColorTemperatureMode: modes.contains(FujifilmSDK.WB.colorTemperature),
+                temperatures: temperatures
+            )
+        } catch let error as FujifilmSDKError {
+            if error.isConnectionLost {
+                await dropSession(session)
+                throw CameraTransportError.backupFailed(L("error.cameraDisconnected"))
+            }
+            if error.isOptionalReadUnsupported {
+                return .unsupported
+            }
+            throw CameraTransportError.backupFailed(error.errorDescription ?? error.localizedDescription)
+        }
+    }
 
     /// Reads every camera custom slot C1–C7.
     ///
@@ -336,6 +394,11 @@ actor FujifilmCameraTransport: CameraTransport {
         }
         settings.whiteBalanceCode = wbMode
         if let wbMode {
+            if wbMode == FujifilmSDK.WB.colorTemperature {
+                settings.whiteBalanceKelvin = try await readOptional("GetWBColorTemp") {
+                    try await session.colorTemperature()
+                }
+            }
             if let tune = try await readOptional("GetWhiteBalanceTune", {
                 try await session.whiteBalanceTune(wbMode: wbMode)
             }) {
@@ -461,6 +524,16 @@ actor FujifilmCameraTransport: CameraTransport {
 
     @discardableResult
     func write(_ recipe: SlotRecipe, to index: Int, model: CameraModel) async throws -> CameraWriteResult {
+        try await write(recipe, to: index, model: model) { _ in }
+    }
+
+    @discardableResult
+    func write(
+        _ recipe: SlotRecipe,
+        to index: Int,
+        model: CameraModel,
+        progress: @escaping @Sendable (CameraWriteProgress) async -> Void
+    ) async throws -> CameraWriteResult {
         guard (0..<7).contains(index) else { throw CameraTransportError.slotOutOfRange(index) }
         guard let session else { throw CameraTransportError.notConnected }
 
@@ -469,6 +542,15 @@ actor FujifilmCameraTransport: CameraTransport {
             filmSimulation: recipe.filmSimulation,
             generation: model.generation
         )
+        await progress(.preparing)
+
+        let needsColorTemperature = plan.entries.contains { $0.key == .parameter(.whiteBalanceKelvin) }
+        if needsColorTemperature {
+            try await validateColorTemperature(
+                plan.sanitizedParameters.whiteBalanceKelvin,
+                session: session
+            )
+        }
 
         // In USB RAW CONV./BACKUP RESTORE mode (and on bodies such as the
         // X-T4), mode switching is unavailable. Write the stored slot block
@@ -523,7 +605,11 @@ actor FujifilmCameraTransport: CameraTransport {
                 case .setDynamicRange(let value):
                     try await session.setDynamicRange(value)
                 case .setWhiteBalance(let value):
+                    await progress(.writingWhiteBalanceMode)
                     try await session.setWBMode(value)
+                case .setColorTemperature(let value):
+                    await progress(.writingColorTemperature(value))
+                    try await session.setColorTemperature(value)
                 default:
                     try await session.setProp(
                         operation: command.operationName,
@@ -534,6 +620,21 @@ actor FujifilmCameraTransport: CameraTransport {
                 }
                 written.append(contentsOf: command.entryKeys)
             } catch let error as FujifilmSDKError where error.isUnsupported {
+                // Manual Kelvin must never be silently skipped: a transfer
+                // that asked for Color Temperature is not successful unless
+                // both the WB mode and the Kelvin value were applied.
+                if case .setColorTemperature = command.action {
+                    throw CameraTransportError.writeFailed(
+                        LF(
+                            "error.kelvinRejected",
+                            ParameterFormatter.kelvin(plan.sanitizedParameters.whiteBalanceKelvin)
+                        )
+                    )
+                }
+                if case .setWhiteBalance = command.action,
+                   plan.sanitizedParameters.whiteBalance == .colorTemperature {
+                    throw CameraTransportError.unsupportedParameter(.whiteBalanceKelvin)
+                }
                 skipped.append(contentsOf: command.entryKeys)
             } catch {
                 await handleWriteFailure(error, session: session)
@@ -541,7 +642,90 @@ actor FujifilmCameraTransport: CameraTransport {
             }
         }
 
-        return CameraWriteResult(writtenEntryKeys: written, skippedEntryKeys: skipped)
+        var kelvinVerification: KelvinVerification?
+        if needsColorTemperature {
+            let requested = plan.sanitizedParameters.whiteBalanceKelvin
+            await progress(.verifyingColorTemperature(requested))
+            kelvinVerification = try await verifyColorTemperature(
+                requested: requested,
+                session: session
+            )
+        }
+
+        return CameraWriteResult(
+            writtenEntryKeys: written,
+            skippedEntryKeys: skipped,
+            kelvinVerification: kelvinVerification
+        )
+    }
+
+    /// Validates that the connected camera advertises Color Temperature WB and
+    /// that the requested Kelvin value is one of its settable values.
+    private func validateColorTemperature(
+        _ kelvin: Int,
+        session: any FujifilmCameraSession
+    ) async throws {
+        let capabilities: ColorTemperatureCapabilities
+        do {
+            let modes = try await session.whiteBalanceModes()
+            let temperatures = try await session.whiteBalanceColorTemperatures()
+            capabilities = ColorTemperatureCapabilities.fromCamera(
+                supportsColorTemperatureMode: modes.contains(FujifilmSDK.WB.colorTemperature),
+                temperatures: temperatures
+            )
+        } catch let error as FujifilmSDKError where error.isOptionalReadUnsupported {
+            throw CameraTransportError.unsupportedParameter(.whiteBalanceKelvin)
+        } catch let error as FujifilmSDKError {
+            await handleWriteFailure(error, session: session)
+            throw Self.writeError(from: error)
+        }
+        guard capabilities.isSupported else {
+            throw CameraTransportError.unsupportedParameter(.whiteBalanceKelvin)
+        }
+        guard capabilities.supports(kelvin) else {
+            throw CameraTransportError.writeFailed(
+                LF(
+                    "error.kelvinOutOfRange",
+                    ParameterFormatter.kelvin(kelvin),
+                    ParameterFormatter.kelvin(capabilities.minimum ?? ColorTemperatureCapabilities.minimumKelvin),
+                    ParameterFormatter.kelvin(capabilities.maximum ?? ColorTemperatureCapabilities.maximumKelvin)
+                )
+            )
+        }
+    }
+
+    /// Reads back the WB mode and Kelvin value after writing. Reports
+    /// applied-unverified only when the SDK getters themselves are unavailable.
+    private func verifyColorTemperature(
+        requested: Int,
+        session: any FujifilmCameraSession
+    ) async throws -> KelvinVerification {
+        do {
+            let mode = try await session.wbMode()
+            guard mode == FujifilmSDK.WB.colorTemperature else {
+                throw CameraTransportError.writeFailed(L("error.kelvinModeVerificationFailed"))
+            }
+            let actual = try await session.colorTemperature()
+            guard actual == requested else {
+                throw CameraTransportError.writeFailed(
+                    LF(
+                        "error.kelvinVerificationFailed",
+                        ParameterFormatter.kelvin(requested),
+                        ParameterFormatter.kelvin(actual)
+                    )
+                )
+            }
+            return .verified(requested: requested, actual: actual)
+        } catch let error as CameraTransportError {
+            throw error
+        } catch let error as FujifilmSDKError where error.isOptionalReadUnsupported {
+            return .appliedUnverified(requested: requested)
+        } catch let error as FujifilmSDKError {
+            await handleWriteFailure(error, session: session)
+            throw Self.writeError(from: error)
+        } catch {
+            throw Self.writeError(from: error)
+        }
     }
 
     /// Writes a recipe into one stored custom slot using the SDK's
@@ -553,6 +737,11 @@ actor FujifilmCameraTransport: CameraTransport {
         index: Int,
         session: any FujifilmCameraSession
     ) async throws -> CameraWriteResult {
+        // The stored-slot block does not have a documented Kelvin property;
+        // never silently drop manual Color Temperature and claim success.
+        if plan.entries.contains(where: { $0.key == .parameter(.whiteBalanceKelvin) }) {
+            throw CameraTransportError.unsupportedParameter(.whiteBalanceKelvin)
+        }
         let slot = index + 1
         let base = FujifilmSDK.CustomSetting.firstPropertyCode
         let count = FujifilmSDK.CustomSetting.propertyCount
@@ -696,6 +885,8 @@ actor FujifilmCameraTransport: CameraTransport {
                 ok = matches(FujifilmSDK.CustomSetting.filmSimulation)
             case .parameter(.whiteBalance):
                 ok = matches(FujifilmSDK.CustomSetting.whiteBalance)
+            case .parameter(.whiteBalanceKelvin):
+                ok = false
             case .parameter(.dynamicRange):
                 ok = matches(FujifilmSDK.CustomSetting.dynamicRange)
             case .parameter(.dRangePriority):

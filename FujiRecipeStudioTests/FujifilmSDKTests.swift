@@ -10,6 +10,7 @@ private actor MockFujifilmSession: FujifilmCameraSession {
         case driveMode(Int)
         case dynamicRange(Int)
         case wbMode(Int)
+        case wbColorTemp(Int)
         case prop(apiCode: Int, param: Int, values: [Int])
     }
 
@@ -33,6 +34,15 @@ private actor MockFujifilmSession: FujifilmCameraSession {
     private(set) var customSettingWrites: [(slot: Int, name: String, values: [Int])] = []
     var backupData = Data("FUJIFILMX-BACKUP0100X-T4-test-payload".utf8)
     var backupError: FujifilmSDKError?
+    var supportedWBModes: [Int] = [0x0002, 0x0004, 0x0006, 0x8007]
+    var supportedColorTemperatures: [Int] = Array(stride(from: 2500, through: 10000, by: 10))
+    var whiteBalanceModesError: FujifilmSDKError?
+    var colorTemperaturesError: FujifilmSDKError?
+    var setColorTemperatureError: FujifilmSDKError?
+    var colorTemperatureError: FujifilmSDKError?
+    var wbColorTempValue: Int = 5600
+    var colorTemperatureReadbackOverride: Int?
+    private(set) var currentWBModeValue: Int?
     private(set) var actions: [RecordedAction] = []
     private(set) var closed = false
 
@@ -101,6 +111,38 @@ private actor MockFujifilmSession: FujifilmCameraSession {
         backupError = error
     }
 
+    func setSupportedWBModes(_ modes: [Int]) {
+        supportedWBModes = modes
+    }
+
+    func setSupportedColorTemperatures(_ values: [Int]) {
+        supportedColorTemperatures = values
+    }
+
+    func setWhiteBalanceModesError(_ error: FujifilmSDKError?) {
+        whiteBalanceModesError = error
+    }
+
+    func setColorTemperaturesError(_ error: FujifilmSDKError?) {
+        colorTemperaturesError = error
+    }
+
+    func setSetColorTemperatureError(_ error: FujifilmSDKError?) {
+        setColorTemperatureError = error
+    }
+
+    func setColorTemperatureGetterError(_ error: FujifilmSDKError?) {
+        colorTemperatureError = error
+    }
+
+    func setColorTemperatureReadbackOverride(_ value: Int?) {
+        colorTemperatureReadbackOverride = value
+    }
+
+    func setWBModeError(_ error: FujifilmSDKError?) {
+        wbModeError = error
+    }
+
     func recordedActions() -> [RecordedAction] { actions }
     func isClosed() -> Bool { closed }
 
@@ -141,7 +183,30 @@ private actor MockFujifilmSession: FujifilmCameraSession {
 
     func setWBMode(_ value: Int) async throws {
         if let wbModeError { throw wbModeError }
+        currentWBModeValue = value
         actions.append(.wbMode(value))
+    }
+
+    func setColorTemperature(_ kelvin: Int) async throws {
+        if let setColorTemperatureError { throw setColorTemperatureError }
+        wbColorTempValue = kelvin
+        actions.append(.wbColorTemp(kelvin))
+    }
+
+    func whiteBalanceModes() async throws -> [Int] {
+        if let whiteBalanceModesError { throw whiteBalanceModesError }
+        return supportedWBModes
+    }
+
+    func whiteBalanceColorTemperatures() async throws -> [Int] {
+        if let colorTemperaturesError { throw colorTemperaturesError }
+        return supportedColorTemperatures
+    }
+
+    func colorTemperature() async throws -> Int {
+        if let colorTemperatureError { throw colorTemperatureError }
+        if let colorTemperatureReadbackOverride { return colorTemperatureReadbackOverride }
+        return wbColorTempValue
     }
 
     func setProp(operation: String, apiCode: Int, param: Int, values: [Int]) async throws {
@@ -179,6 +244,7 @@ private actor MockFujifilmSession: FujifilmCameraSession {
 
     func wbMode() async throws -> Int {
         if let wbModeError { throw wbModeError }
+        if let currentWBModeValue { return currentWBModeValue }
         guard let value = try currentReadSettings().whiteBalanceCode else {
             throw FujifilmSDKError.callFailed(
                 operation: "GetWBMode",
@@ -346,6 +412,17 @@ private actor PartialWriteTransport: CameraTransport {
     func disconnect() async { continuation.yield(.notConnected) }
     func readSlots() async throws -> [CameraSlot] { (0..<7).map { CameraSlot(index: $0) } }
 
+    func readCameraInformation() async throws -> CameraInformation {
+        CameraInformation(
+            name: "X-T4",
+            model: .xt4,
+            series: "X Series",
+            firmwareVersion: "1.42",
+            serialNumber: "TEST",
+            interfaceType: "USB"
+        )
+    }
+
     func backupAllSettings() async throws -> Data {
         StubCameraTransport.defaultBackupPayload
     }
@@ -357,6 +434,12 @@ private actor PartialWriteTransport: CameraTransport {
             skippedEntryKeys: [.parameter(.clarity), .parameter(.monochromaticWC)]
         )
     }
+}
+
+private actor WriteProgressRecorder {
+    private var events: [CameraWriteProgress] = []
+    func record(_ event: CameraWriteProgress) { events.append(event) }
+    func recorded() -> [CameraWriteProgress] { events }
 }
 
 // MARK: - Tests
@@ -411,7 +494,7 @@ final class FujifilmSDKTests: XCTestCase {
             (.auto, 0x0002), (.autoWhitePriority, 0x8020), (.autoAmbiancePriority, 0x8021),
             (.daylight, 0x0004), (.incandescent, 0x0006), (.underwater, 0x0008),
             (.fluorescent1, 0x8001), (.fluorescent2, 0x8002), (.fluorescent3, 0x8003),
-            (.shade, 0x8006)
+            (.shade, 0x8006), (.colorTemperature, 0x8007)
         ]
         XCTAssertEqual(Set(expected.map(\.0)), Set(WhiteBalance.allCases))
         for (wb, code) in expected {
@@ -482,12 +565,13 @@ final class FujifilmSDKTests: XCTestCase {
         let expectedWB: [(Int, WhiteBalance)] = [
             (0x0002, .auto), (0x8020, .autoWhitePriority), (0x8021, .autoAmbiancePriority),
             (0x0004, .daylight), (0x0006, .incandescent), (0x0008, .underwater),
-            (0x8001, .fluorescent1), (0x8002, .fluorescent2), (0x8003, .fluorescent3), (0x8006, .shade)
+            (0x8001, .fluorescent1), (0x8002, .fluorescent2), (0x8003, .fluorescent3), (0x8006, .shade),
+            (0x8007, .colorTemperature)
         ]
         for (code, wb) in expectedWB {
             XCTAssertEqual(FujifilmSDKMapping.whiteBalance(fromCode: code), wb, "WB code \(code)")
         }
-        XCTAssertNil(FujifilmSDKMapping.whiteBalance(fromCode: 0x8007))
+        XCTAssertNil(FujifilmSDKMapping.whiteBalance(fromCode: 0x8008))
 
         XCTAssertEqual(FujifilmSDKMapping.dynamicRange(fromCode: 0xFFFF), .auto)
         XCTAssertEqual(FujifilmSDKMapping.dynamicRange(fromCode: 100), .dr100)
@@ -595,6 +679,17 @@ final class FujifilmSDKTests: XCTestCase {
         XCTAssertEqual(partialRecipe.parameters.clarity, -2, "Missing optional getter keeps the default")
         XCTAssertEqual(partialRecipe.parameters.grainRoughness, .weak)
         XCTAssertEqual(partialRecipe.parameters.grainSize, .small)
+    }
+
+    func testSlotSettingsColorTemperatureDecodesKelvin() {
+        let settings = FujifilmSlotSettings(
+            filmSimulationCode: 17,
+            whiteBalanceCode: 0x8007,
+            whiteBalanceKelvin: 6300
+        )
+        let recipe = settings.makeSlotRecipe(name: "Kelvin Slot")
+        XCTAssertEqual(recipe.parameters.whiteBalance, .colorTemperature)
+        XCTAssertEqual(recipe.parameters.whiteBalanceKelvin, 6300)
     }
 
     func testCameraModelProductNameParsing() {
@@ -1311,6 +1406,75 @@ final class FujifilmSDKTests: XCTestCase {
         await transport.disconnect()
     }
 
+    func testReadSlotsReadsColorTemperatureKelvinForColorTempSlot() async throws {
+        let session = MockFujifilmSession()
+        let settings = FujifilmSlotSettings(
+            filmSimulationCode: 17,
+            whiteBalanceCode: 0x8007,
+            wbShiftR: 0,
+            wbShiftB: 0
+        )
+        await session.setDefaultSlotSettings(settings)
+        _ = try await session.setColorTemperature(6300)
+        await session.resetActions()
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(
+            backend: backend,
+            initialDetectionDelay: .zero,
+            pollInterval: .seconds(60),
+            slotReadSettleDelay: .zero
+        )
+        try await transport.connect()
+        let slots = try await transport.readSlots()
+        XCTAssertEqual(slots.count, 7)
+        XCTAssertEqual(slots[0].recipe?.parameters.whiteBalance, .colorTemperature)
+        XCTAssertEqual(slots[0].recipe?.parameters.whiteBalanceKelvin, 6300)
+        await transport.disconnect()
+    }
+
+    // MARK: Camera information
+
+    func testReadCameraInformationRequiresConnection() async {
+        let backend = MockFujifilmBackend()
+        let transport = FujifilmCameraTransport(backend: backend, initialDetectionDelay: .zero, pollInterval: .seconds(60))
+        do {
+            _ = try await transport.readCameraInformation()
+            XCTFail("Expected notConnected")
+        } catch {
+            XCTAssertEqual(error as? CameraTransportError, .notConnected)
+        }
+    }
+
+    func testReadCameraInformationReportsIdentitySeriesAndFirmware() async throws {
+        let session = MockFujifilmSession(
+            info: FujifilmDeviceInfo(product: "X-T4", firmware: "2.12", serialNumber: "SN0001", interfaceType: "USB")
+        )
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(
+            backend: backend,
+            initialDetectionDelay: .zero,
+            pollInterval: .seconds(60),
+            slotReadSettleDelay: .zero
+        )
+        try await transport.connect()
+
+        let info = try await transport.readCameraInformation()
+        XCTAssertEqual(info.name, "X-T4")
+        XCTAssertEqual(info.model, .xt4)
+        XCTAssertEqual(info.series, "X Series")
+        XCTAssertEqual(info.firmwareVersion, "2.12")
+        XCTAssertEqual(info.serialNumber, "SN0001")
+        XCTAssertEqual(info.interfaceType, "USB")
+        await transport.disconnect()
+    }
+
+    func testCameraModelSeriesNames() {
+        XCTAssertEqual(CameraModel.xt4.seriesName, "X Series")
+        XCTAssertEqual(CameraModel.xh2s.seriesName, "X Series")
+        XCTAssertEqual(CameraModel.gfx100ii.seriesName, "GFX Series")
+        XCTAssertEqual(CameraModel.gfx50s.seriesName, "GFX Series")
+    }
+
     // MARK: Complete camera settings backup
 
     func testBackupAllSettingsRequiresConnection() async {
@@ -1703,6 +1867,311 @@ final class FujifilmSDKTests: XCTestCase {
         XCTAssertTrue(closed)
         let state = await transport.lastConnectionState
         XCTAssertEqual(state, .notConnected)
+        await transport.disconnect()
+    }
+
+    // MARK: Color Temperature (Kelvin)
+
+    func testReadColorTemperatureCapabilitiesReportsCameraValues() async throws {
+        let session = MockFujifilmSession()
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(backend: backend, initialDetectionDelay: .zero, pollInterval: .seconds(60))
+
+        do {
+            _ = try await transport.readColorTemperatureCapabilities()
+            XCTFail("Expected notConnected")
+        } catch {
+            XCTAssertEqual(error as? CameraTransportError, .notConnected)
+        }
+
+        await session.setSupportedWBModes([0x0004, 0x8007])
+        await session.setSupportedColorTemperatures([3200, 5600, 6300])
+        try await transport.connect()
+        let capabilities = try await transport.readColorTemperatureCapabilities()
+        XCTAssertTrue(capabilities.isSupported)
+        XCTAssertEqual(capabilities.supportedValues, [3200, 5600, 6300])
+
+        // Missing Color Temperature in CapWBMode means unsupported even if a
+        // temperature list was returned.
+        await session.setSupportedWBModes([0x0004])
+        let modeUnsupported = try await transport.readColorTemperatureCapabilities()
+        XCTAssertFalse(modeUnsupported.isSupported)
+
+        // An SDK capability getter that is unavailable also reports unsupported.
+        await session.setSupportedWBModes([0x0004, 0x8007])
+        await session.setColorTemperaturesError(
+            .callFailed(operation: "CapWBColorTemp", apiCode: FujifilmSDK.API.capWBColorTemp, errorCode: FujifilmSDKErrorCode.unsupported)
+        )
+        let queryUnsupported = try await transport.readColorTemperatureCapabilities()
+        XCTAssertFalse(queryUnsupported.isSupported)
+        await transport.disconnect()
+    }
+
+    func testWriteColorTemperatureSetsModeThenKelvinAndVerifies() async throws {
+        let session = MockFujifilmSession(capabilities: Self.allSetterAPIs, currentMode: FujifilmSDK.Mode.stillC4)
+        await session.setSupportedWBModes([0x0004, 0x8007])
+        await session.setSupportedColorTemperatures([2500, 5600, 6300])
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(backend: backend, initialDetectionDelay: .zero, pollInterval: .seconds(60))
+        try await transport.connect()
+        await session.resetActions()
+
+        var parameters = RecipeParameters()
+        parameters.whiteBalance = .colorTemperature
+        parameters.whiteBalanceKelvin = 5600
+        let recipe = SlotRecipe(name: "Kelvin", filmSimulation: .classicChrome, parameters: parameters)
+        let recorder = WriteProgressRecorder()
+        let result = try await transport.write(recipe, to: 3, model: .xt4) { event in
+            await recorder.record(event)
+        }
+
+        XCTAssertEqual(result.kelvinVerification, .verified(requested: 5600, actual: 5600))
+        XCTAssertTrue(result.writtenEntryKeys.contains(.parameter(.whiteBalanceKelvin)))
+        XCTAssertTrue(result.skippedEntryKeys.isEmpty)
+
+        let actions = await session.recordedActions()
+        let wbIndex = try XCTUnwrap(actions.firstIndex(of: .wbMode(0x8007)))
+        let kelvinIndex = try XCTUnwrap(actions.firstIndex(of: .wbColorTemp(5600)))
+        XCTAssertLessThan(wbIndex, kelvinIndex, "White Balance mode must be selected before Kelvin is written")
+        XCTAssertEqual(actions.last, .prop(apiCode: 0x2304, param: 3, values: [0x8007, 3, -4]))
+
+        let progress = await recorder.recorded()
+        XCTAssertEqual(progress, [
+            .preparing,
+            .writingWhiteBalanceMode,
+            .writingColorTemperature(5600),
+            .verifyingColorTemperature(5600)
+        ])
+        await transport.disconnect()
+    }
+
+    func testWriteNonColorTemperatureDoesNotWriteKelvin() async throws {
+        let session = MockFujifilmSession(capabilities: Self.allSetterAPIs, currentMode: FujifilmSDK.Mode.stillC4)
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(backend: backend, initialDetectionDelay: .zero, pollInterval: .seconds(60))
+        try await transport.connect()
+        await session.resetActions()
+
+        var parameters = RecipeParameters()
+        parameters.whiteBalance = .daylight
+        parameters.whiteBalanceKelvin = 6300
+        let recipe = SlotRecipe(name: "Daylight", filmSimulation: .classicChrome, parameters: parameters)
+        let recorder = WriteProgressRecorder()
+        let result = try await transport.write(recipe, to: 3, model: .xt4) { event in
+            await recorder.record(event)
+        }
+
+        XCTAssertNil(result.kelvinVerification)
+        XCTAssertFalse(result.writtenEntryKeys.contains(.parameter(.whiteBalanceKelvin)))
+        XCTAssertEqual(result.writtenEntryKeys.count, 16)
+        let actions = await session.recordedActions()
+        XCTAssertFalse(actions.contains { action in
+            if case .wbColorTemp = action { return true }
+            return false
+        })
+        let progress = await recorder.recorded()
+        XCTAssertFalse(progress.contains { event in
+            switch event {
+            case .writingColorTemperature, .verifyingColorTemperature:
+                return true
+            default:
+                return false
+            }
+        })
+        await transport.disconnect()
+    }
+
+    func testWriteColorTemperatureUnsupportedCameraFailsBeforeChangingSettings() async throws {
+        let session = MockFujifilmSession(capabilities: Self.allSetterAPIs, currentMode: FujifilmSDK.Mode.stillC4)
+        await session.setSupportedWBModes([0x0004])
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(backend: backend, initialDetectionDelay: .zero, pollInterval: .seconds(60))
+        try await transport.connect()
+        await session.resetActions()
+
+        var parameters = RecipeParameters()
+        parameters.whiteBalance = .colorTemperature
+        parameters.whiteBalanceKelvin = 5600
+        do {
+            _ = try await transport.write(
+                SlotRecipe(name: "Kelvin", filmSimulation: .classicChrome, parameters: parameters),
+                to: 3,
+                model: .xt4
+            )
+            XCTFail("Expected unsupported Color Temperature")
+        } catch {
+            XCTAssertEqual(error as? CameraTransportError, .unsupportedParameter(.whiteBalanceKelvin))
+        }
+        let actions = await session.recordedActions()
+        XCTAssertTrue(actions.isEmpty, "Capability validation must happen before any camera setting is changed")
+        await transport.disconnect()
+    }
+
+    func testWriteColorTemperatureOutOfSupportedListFails() async throws {
+        let session = MockFujifilmSession(capabilities: Self.allSetterAPIs, currentMode: FujifilmSDK.Mode.stillC4)
+        await session.setSupportedColorTemperatures([2500, 5600])
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(backend: backend, initialDetectionDelay: .zero, pollInterval: .seconds(60))
+        try await transport.connect()
+        await session.resetActions()
+
+        var parameters = RecipeParameters()
+        parameters.whiteBalance = .colorTemperature
+        parameters.whiteBalanceKelvin = 6300
+        do {
+            _ = try await transport.write(
+                SlotRecipe(name: "Kelvin", filmSimulation: .classicChrome, parameters: parameters),
+                to: 3,
+                model: .xt4
+            )
+            XCTFail("Expected out-of-range Kelvin failure")
+        } catch {
+            XCTAssertEqual(
+                error as? CameraTransportError,
+                .writeFailed(LF("error.kelvinOutOfRange", "6300 K", "2500 K", "5600 K"))
+            )
+        }
+        let actions = await session.recordedActions()
+        XCTAssertTrue(actions.isEmpty)
+        await transport.disconnect()
+    }
+
+    func testWriteColorTemperatureRejectedByCameraFails() async throws {
+        let session = MockFujifilmSession(capabilities: Self.allSetterAPIs, currentMode: FujifilmSDK.Mode.stillC4)
+        await session.setSetColorTemperatureError(
+            .callFailed(operation: "SetWBColorTemp", apiCode: FujifilmSDK.API.setWBColorTemp, errorCode: FujifilmSDKErrorCode.unsupported)
+        )
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(backend: backend, initialDetectionDelay: .zero, pollInterval: .seconds(60))
+        try await transport.connect()
+        await session.resetActions()
+
+        var parameters = RecipeParameters()
+        parameters.whiteBalance = .colorTemperature
+        parameters.whiteBalanceKelvin = 5600
+        do {
+            _ = try await transport.write(
+                SlotRecipe(name: "Kelvin", filmSimulation: .classicChrome, parameters: parameters),
+                to: 3,
+                model: .xt4
+            )
+            XCTFail("Expected rejected Kelvin failure")
+        } catch {
+            XCTAssertEqual(
+                error as? CameraTransportError,
+                .writeFailed(LF("error.kelvinRejected", "5600 K"))
+            )
+        }
+        let actions = await session.recordedActions()
+        XCTAssertTrue(actions.contains(.wbMode(0x8007)), "Mode is attempted before the Kelvin write")
+        await transport.disconnect()
+    }
+
+    func testWriteColorTemperatureVerificationUnavailableReportsAppliedUnverified() async throws {
+        let session = MockFujifilmSession(capabilities: Self.allSetterAPIs, currentMode: FujifilmSDK.Mode.stillC4)
+        await session.setColorTemperatureGetterError(
+            .callFailed(operation: "GetWBColorTemp", apiCode: FujifilmSDK.API.getWBColorTemp, errorCode: FujifilmSDKErrorCode.unsupported)
+        )
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(backend: backend, initialDetectionDelay: .zero, pollInterval: .seconds(60))
+        try await transport.connect()
+        await session.resetActions()
+
+        var parameters = RecipeParameters()
+        parameters.whiteBalance = .colorTemperature
+        parameters.whiteBalanceKelvin = 5600
+        let result = try await transport.write(
+            SlotRecipe(name: "Kelvin", filmSimulation: .classicChrome, parameters: parameters),
+            to: 3,
+            model: .xt4
+        )
+        XCTAssertEqual(result.kelvinVerification, .appliedUnverified(requested: 5600))
+        XCTAssertTrue(result.writtenEntryKeys.contains(.parameter(.whiteBalanceKelvin)))
+        let actions = await session.recordedActions()
+        XCTAssertTrue(actions.contains(.wbColorTemp(5600)))
+        await transport.disconnect()
+    }
+
+    func testWriteColorTemperatureVerificationMismatchFails() async throws {
+        let session = MockFujifilmSession(capabilities: Self.allSetterAPIs, currentMode: FujifilmSDK.Mode.stillC4)
+        await session.setColorTemperatureReadbackOverride(5500)
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(backend: backend, initialDetectionDelay: .zero, pollInterval: .seconds(60))
+        try await transport.connect()
+        await session.resetActions()
+
+        var parameters = RecipeParameters()
+        parameters.whiteBalance = .colorTemperature
+        parameters.whiteBalanceKelvin = 5600
+        do {
+            _ = try await transport.write(
+                SlotRecipe(name: "Kelvin", filmSimulation: .classicChrome, parameters: parameters),
+                to: 3,
+                model: .xt4
+            )
+            XCTFail("Expected read-back verification failure")
+        } catch {
+            XCTAssertEqual(
+                error as? CameraTransportError,
+                .writeFailed(LF("error.kelvinVerificationFailed", "5600 K", "5500 K"))
+            )
+        }
+        await transport.disconnect()
+    }
+
+    func testWriteColorTemperatureConnectionLossDropsSession() async throws {
+        let session = MockFujifilmSession(capabilities: Self.allSetterAPIs, currentMode: FujifilmSDK.Mode.stillC4)
+        await session.setSetColorTemperatureError(.connectionLost(operation: "SetWBColorTemp"))
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(backend: backend, initialDetectionDelay: .zero, pollInterval: .seconds(60))
+        try await transport.connect()
+        await backend.setOpenError(.notInitialized)
+
+        var parameters = RecipeParameters()
+        parameters.whiteBalance = .colorTemperature
+        parameters.whiteBalanceKelvin = 5600
+        do {
+            _ = try await transport.write(
+                SlotRecipe(name: "Kelvin", filmSimulation: .classicChrome, parameters: parameters),
+                to: 3,
+                model: .xt4
+            )
+            XCTFail("Expected connection loss failure")
+        } catch {
+            XCTAssertEqual(error as? CameraTransportError, .writeFailed(L("error.cameraDisconnected")))
+        }
+        let closed = await session.isClosed()
+        XCTAssertTrue(closed)
+        let state = await transport.lastConnectionState
+        XCTAssertEqual(state, .notConnected)
+        await transport.disconnect()
+    }
+
+    func testWriteColorTemperatureStoredSlotModeReportsUnsupported() async throws {
+        let session = MockFujifilmSession(capabilities: Self.allSetterAPIs, currentMode: FujifilmSDK.Mode.stillC4)
+        await session.setCurrentModeError(
+            .callFailed(operation: "GetMode", apiCode: FujifilmSDK.API.getMode, errorCode: FujifilmSDKErrorCode.unsupported)
+        )
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(backend: backend, initialDetectionDelay: .zero, pollInterval: .seconds(60))
+        try await transport.connect()
+        await session.resetActions()
+
+        var parameters = RecipeParameters()
+        parameters.whiteBalance = .colorTemperature
+        parameters.whiteBalanceKelvin = 5600
+        do {
+            _ = try await transport.write(
+                SlotRecipe(name: "Kelvin", filmSimulation: .classicChrome, parameters: parameters),
+                to: 3,
+                model: .xt4
+            )
+            XCTFail("Expected stored-slot Kelvin write to be unsupported")
+        } catch {
+            XCTAssertEqual(error as? CameraTransportError, .unsupportedParameter(.whiteBalanceKelvin))
+        }
+        let writes = await session.customSettingWriteCount()
+        XCTAssertEqual(writes, 0)
         await transport.disconnect()
     }
 

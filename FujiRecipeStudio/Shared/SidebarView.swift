@@ -17,7 +17,11 @@ struct SidebarView: View {
                 .accessibilityHidden(true)
             appHeader
             section(titleKey: "sidebar.workspace", screens: AppScreen.workspace)
-            Spacer(minLength: 10)
+            // Keep Preferences directly after Workspace; only the footer note
+            // is pushed to the bottom of the sidebar.
+            Color.clear
+                .frame(height: collapsed ? 10 : 16)
+                .accessibilityHidden(true)
             section(titleKey: "sidebar.preferences", screens: AppScreen.preferences)
             Spacer(minLength: 10)
             if !collapsed {
