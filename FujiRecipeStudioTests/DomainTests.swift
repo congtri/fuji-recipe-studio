@@ -140,6 +140,54 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(WBShiftPanelLayout.panelHeight(windowHeight: 1080, compact: false), 284, accuracy: 0.001)
     }
 
+    func testPreviewImageFitContainsCommonAspectRatiosWithoutCroppingOrDistortion() {
+        let resolutions: [(name: String, width: CGFloat, height: CGFloat)] = [
+            ("3:2", 6000, 4000),
+            ("4:3", 4000, 3000),
+            ("16:9", 3840, 2160),
+            ("1:1", 3000, 3000),
+            ("9:16", 2160, 3840),
+            ("5:4", 5000, 4000)
+        ]
+        let containers: [CGSize] = [
+            CGSize(width: 587, height: 377),   // default editor preview area
+            CGSize(width: 720, height: 400),
+            CGSize(width: 320, height: 480),
+            CGSize(width: 600, height: 600),
+            CGSize(width: 280, height: 200)
+        ]
+
+        for resolution in resolutions {
+            let aspect = resolution.width / resolution.height
+            for container in containers {
+                let fitted = PreviewImageFit.fittedSize(container: container, sourceAspect: aspect)
+                XCTAssertGreaterThan(fitted.width, 0, resolution.name)
+                XCTAssertGreaterThan(fitted.height, 0, resolution.name)
+                XCTAssertLessThanOrEqual(fitted.width, container.width + 0.001, "\(resolution.name) overflows width")
+                XCTAssertLessThanOrEqual(fitted.height, container.height + 0.001, "\(resolution.name) overflows height")
+                XCTAssertEqual(fitted.width / fitted.height, aspect, accuracy: 0.0001,
+                               "\(resolution.name) aspect changed in \(container)")
+                let touchesWidth = abs(fitted.width - container.width) < 0.001
+                let touchesHeight = abs(fitted.height - container.height) < 0.001
+                XCTAssertTrue(touchesWidth || touchesHeight,
+                              "\(resolution.name) should fit to one container edge in \(container)")
+            }
+        }
+
+        // Portrait images letterbox left/right in a landscape area; landscape
+        // images letterbox top/bottom in a portrait area.
+        let portrait = PreviewImageFit.fittedSize(container: CGSize(width: 720, height: 400), sourceAspect: 9.0 / 16.0)
+        XCTAssertEqual(portrait.height, 400, accuracy: 0.001)
+        XCTAssertEqual(portrait.width, 225, accuracy: 0.001)
+
+        let landscape = PreviewImageFit.fittedSize(container: CGSize(width: 320, height: 480), sourceAspect: 16.0 / 9.0)
+        XCTAssertEqual(landscape.width, 320, accuracy: 0.001)
+        XCTAssertEqual(landscape.height, 180, accuracy: 0.001)
+
+        let fallback = PreviewImageFit.fittedSize(container: CGSize(width: 320, height: 200), sourceAspect: 0)
+        XCTAssertEqual(fallback.width / fallback.height, 1.6, accuracy: 0.0001)
+    }
+
     // MARK: Editor layout (implementation spec section 15)
 
     func testRecipeEditorSettingsColumnIsThirtyPercentNarrower() {
@@ -176,6 +224,13 @@ final class DomainTests: XCTestCase {
     private func expectedSupportedKeys(for generation: CameraGeneration) -> Set<ParameterKey> {
         let all = Set(ParameterKey.allCases)
         switch generation {
+        case .gen2: // raw generation 0 (X-T1)
+            return all.subtracting([
+                .dRangePriority, .areaOptimalDRange, .clarity,
+                .monochromaticWC, .monochromaticMG,
+                .colorChromeEffect, .colorChromeFXBlue,
+                .grainRoughness, .grainSize, .smoothSkin
+            ])
         case .gen3: // raw generation 1
             return all.subtracting([.clarity, .areaOptimalDRange, .colorChromeFXBlue, .grainSize, .smoothSkin])
         case .gen4: // raw generation 2
@@ -212,25 +267,58 @@ final class DomainTests: XCTestCase {
     }
 
     func testFilmSimulationAvailability() {
-        let gen1Set: Set<FilmSimulation> = [
-            .classicChrome, .provia, .velvia, .astia, .proNegHi, .proNegStd,
-            .classicNeg, .acros, .monochrome
+        let xt1Set: Set<FilmSimulation> = [
+            .classicChrome, .provia, .velvia, .astia, .proNegHi, .proNegStd, .monochrome
         ]
-        let gen2Set = gen1Set.union([.eternaCinema, .eternaBleachBypass])
-        let gen3Set = gen2Set.union([.nostalgicNeg, .realaAce])
-        let gen1 = FilmSimulation.allCases.filter { gen1Set.contains($0) }
-        let gen2 = FilmSimulation.allCases.filter { gen2Set.contains($0) }
+        let gen3Set = xt1Set.union([.classicNeg, .acros])
+        let gen4Set = gen3Set.union([.eternaCinema, .eternaBleachBypass])
+        let gen5Set = gen4Set.union([.nostalgicNeg, .realaAce])
+        let xt1 = FilmSimulation.allCases.filter { xt1Set.contains($0) }
         let gen3 = FilmSimulation.allCases.filter { gen3Set.contains($0) }
+        let gen4 = FilmSimulation.allCases.filter { gen4Set.contains($0) }
+        let gen5 = FilmSimulation.allCases.filter { gen5Set.contains($0) }
 
-        XCTAssertEqual(SupportRules.supportedFilmSimulations(on: .gen3), gen1)
-        XCTAssertEqual(SupportRules.supportedFilmSimulations(on: .gen4), gen2)
-        XCTAssertEqual(SupportRules.supportedFilmSimulations(on: .gen5), gen3)
-        XCTAssertEqual(SupportRules.supportedFilmSimulations(on: .gen6), gen3)
+        XCTAssertEqual(SupportRules.supportedFilmSimulations(on: .gen2), xt1)
+        XCTAssertEqual(SupportRules.supportedFilmSimulations(on: .gen3), gen3)
+        XCTAssertEqual(SupportRules.supportedFilmSimulations(on: .gen4), gen4)
+        XCTAssertEqual(SupportRules.supportedFilmSimulations(on: .gen5), gen5)
+        XCTAssertEqual(SupportRules.supportedFilmSimulations(on: .gen6), gen5)
 
+        XCTAssertFalse(SupportRules.isFilmSimulationSupported(.acros, on: .gen2))
+        XCTAssertFalse(SupportRules.isFilmSimulationSupported(.classicNeg, on: .gen2))
+        XCTAssertTrue(SupportRules.isFilmSimulationSupported(.classicChrome, on: .gen2))
         XCTAssertFalse(SupportRules.isFilmSimulationSupported(.nostalgicNeg, on: .gen4))
         XCTAssertFalse(SupportRules.isFilmSimulationSupported(.realaAce, on: .gen4))
         XCTAssertFalse(SupportRules.isFilmSimulationSupported(.eternaCinema, on: .gen3))
         XCTAssertTrue(SupportRules.isFilmSimulationSupported(.realaAce, on: .gen5))
+    }
+
+    func testXT1AndXT2AreSupportedInExpectedGenerations() {
+        XCTAssertEqual(CameraModel.xt1.generation, .gen2)
+        XCTAssertEqual(CameraModel.xt2.generation, .gen3)
+        XCTAssertEqual(CameraGeneration.gen2.models.map(\.displayName), ["X-T1"])
+        XCTAssertTrue(CameraGeneration.gen3.models.contains(.xt2))
+        XCTAssertEqual(CameraModel(productName: "X-T1"), .xt1)
+        XCTAssertEqual(CameraModel(productName: "FUJIFILM X-T2"), .xt2)
+
+        // X-T1 keeps core tone/colour/WB controls but not newer features.
+        XCTAssertTrue(SupportRules.isSupported(.wbShift, on: .gen2))
+        XCTAssertTrue(SupportRules.isSupported(.dynamicRange, on: .gen2))
+        XCTAssertTrue(SupportRules.isSupported(.highlight, on: .gen2))
+        XCTAssertTrue(SupportRules.isSupported(.sharpness, on: .gen2))
+        XCTAssertFalse(SupportRules.isSupported(.dRangePriority, on: .gen2))
+        XCTAssertFalse(SupportRules.isSupported(.colorChromeEffect, on: .gen2))
+        XCTAssertFalse(SupportRules.isSupported(.grainRoughness, on: .gen2))
+        XCTAssertFalse(SupportRules.isSupported(.monochromaticWC, on: .gen2))
+        XCTAssertFalse(SupportRules.isSupported(.clarity, on: .gen2))
+
+        // X-T2 shares the existing X-T3-era feature set.
+        XCTAssertTrue(SupportRules.isSupported(.dRangePriority, on: .gen3))
+        XCTAssertTrue(SupportRules.isSupported(.colorChromeEffect, on: .gen3))
+        XCTAssertTrue(SupportRules.isSupported(.grainRoughness, on: .gen3))
+        XCTAssertTrue(SupportRules.isSupported(.monochromaticWC, on: .gen3))
+        XCTAssertFalse(SupportRules.isSupported(.clarity, on: .gen3))
+        XCTAssertFalse(SupportRules.isSupported(.smoothSkin, on: .gen3))
     }
 
     func testWhiteBalanceAvailability() {

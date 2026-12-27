@@ -144,19 +144,19 @@ struct ParameterSpec: Sendable {
         switch key {
         case .filmSimulation:
             return .init(key: key, labelKey: "param.filmSimulation.label", tooltipKey: "tooltip.filmSimulation",
-                         control: .picker, minimumGeneration: .gen3, maximumGeneration: nil,
+                         control: .picker, minimumGeneration: .gen2, maximumGeneration: nil,
                          defaultValue: .filmSimulation(.classicChrome), doubleRange: nil, intRange: nil, step: 1)
         case .whiteBalance:
             return .init(key: key, labelKey: "param.whiteBalance.label", tooltipKey: "tooltip.whiteBalance",
-                         control: .picker, minimumGeneration: .gen3, maximumGeneration: nil,
+                         control: .picker, minimumGeneration: .gen2, maximumGeneration: nil,
                          defaultValue: .whiteBalance(.daylight), doubleRange: nil, intRange: nil, step: 1)
         case .wbShift:
             return .init(key: key, labelKey: "param.wbShift.label", tooltipKey: "tooltip.wbShift",
-                         control: .wbShiftPad, minimumGeneration: .gen3, maximumGeneration: nil,
+                         control: .wbShiftPad, minimumGeneration: .gen2, maximumGeneration: nil,
                          defaultValue: .wbShift(r: 3, b: -4), doubleRange: nil, intRange: -9...9, step: 1)
         case .dynamicRange:
             return .init(key: key, labelKey: "param.dynamicRange.label", tooltipKey: "tooltip.dynamicRange",
-                         control: .picker, minimumGeneration: .gen3, maximumGeneration: nil,
+                         control: .picker, minimumGeneration: .gen2, maximumGeneration: nil,
                          defaultValue: .dynamicRange(.dr400), doubleRange: nil, intRange: nil, step: 1)
         case .dRangePriority:
             return .init(key: key, labelKey: "param.dRangePriority.label", tooltipKey: "tooltip.dRangePriority",
@@ -168,19 +168,19 @@ struct ParameterSpec: Sendable {
                          defaultValue: .areaOptimalDRange(.on), doubleRange: nil, intRange: nil, step: 1)
         case .highlight:
             return .init(key: key, labelKey: "param.highlight.label", tooltipKey: "tooltip.highlightShadow.legacy",
-                         control: .slider, minimumGeneration: .gen3, maximumGeneration: nil,
+                         control: .slider, minimumGeneration: .gen2, maximumGeneration: nil,
                          defaultValue: .highlight(1), doubleRange: -2...4, intRange: nil, step: 0.5)
         case .shadow:
             return .init(key: key, labelKey: "param.shadow.label", tooltipKey: "tooltip.highlightShadow.legacy",
-                         control: .slider, minimumGeneration: .gen3, maximumGeneration: nil,
+                         control: .slider, minimumGeneration: .gen2, maximumGeneration: nil,
                          defaultValue: .shadow(0), doubleRange: -2...4, intRange: nil, step: 0.5)
         case .color:
             return .init(key: key, labelKey: "param.color.label", tooltipKey: "tooltip.color",
-                         control: .slider, minimumGeneration: .gen3, maximumGeneration: nil,
+                         control: .slider, minimumGeneration: .gen2, maximumGeneration: nil,
                          defaultValue: .color(2), doubleRange: nil, intRange: -4...4, step: 1)
         case .sharpness:
             return .init(key: key, labelKey: "param.sharpness.label", tooltipKey: "tooltip.sharpness",
-                         control: .slider, minimumGeneration: .gen3, maximumGeneration: nil,
+                         control: .slider, minimumGeneration: .gen2, maximumGeneration: nil,
                          defaultValue: .sharpness(-1), doubleRange: nil, intRange: -4...4, step: 1)
         case .clarity:
             return .init(key: key, labelKey: "param.clarity.label", tooltipKey: "tooltip.clarity",
@@ -188,7 +188,7 @@ struct ParameterSpec: Sendable {
                          defaultValue: .clarity(-2), doubleRange: nil, intRange: -5...5, step: 1)
         case .highISONR:
             return .init(key: key, labelKey: "param.highISONR.label", tooltipKey: "tooltip.highISONR",
-                         control: .slider, minimumGeneration: .gen3, maximumGeneration: nil,
+                         control: .slider, minimumGeneration: .gen2, maximumGeneration: nil,
                          defaultValue: .highISONR(-4), doubleRange: nil, intRange: -4...4, step: 1)
         case .monochromaticWC:
             return .init(key: key, labelKey: "param.monochromaticWC.label", tooltipKey: "tooltip.monochromaticWC",

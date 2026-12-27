@@ -190,11 +190,12 @@ A square 2D control drawn on a stage. Pad side length: `min(220 pt, 22% of windo
 The static layer (background, gradients, 361 dots, axes, frame) is drawn with a `Canvas` or a custom `NSView` and redrawn only when the pad size changes. Only the selection square moves on value changes.
 
 ### 4.6 Preview card
-- Rounded 10 pt image area filling the panel body width. Minimum height 200 pt; grows to fill the panel.
+- Rounded 10 pt image area filling the panel body width. Minimum height 200 pt; grows to fill the panel. Background is solid black (`#000000`).
+- Image fitting (all modes): preserve the image's original aspect ratio and show the entire image (contain / aspect-fit), centered in the preview area with no cropping, stretching, or squashing. Empty space around the image (letterbox/pillarbox) stays solid black `#000000`. Recompute on every preview-area resize; the aspect for rendered custom photos comes from the rendered image dimensions (samples use 1.6).
 - Header trailing controls: a sliding two-state capsule toggle **Live | Reference** followed by the bordered "Change photo" button. Live is selected by default. Switching mode marks the recipe dirty and persists with Save.
-- **Live mode:** the selected image is rendered with the recipe approximation (film simulation, parameters, white-balance shift, grain) and scaled to fill using its own aspect ratio (samples use 1.6), centered at 48% vertically. The selected image is the recipe's custom photo when one is set; otherwise it is the chosen bundled sample. Tag, top-left: "LIVE RECIPE PREVIEW" in 10 pt uppercase, white on dark translucent rounded rectangle (6 pt radius), with a material blur. Panel hint: "Preview is illustrative · rendering may differ from camera JPEG".
+- **Live mode:** the selected image is rendered with the recipe approximation (film simulation, parameters, white-balance shift, grain) and fitted proportionally inside the preview area. The selected image is the recipe's custom photo when one is set; otherwise it is the chosen bundled sample. Tag, top-left: "LIVE RECIPE PREVIEW" in 10 pt uppercase, white on dark translucent rounded rectangle (6 pt radius), with a material blur. Panel hint: "Preview is illustrative · rendering may differ from camera JPEG".
 - **Reference mode:** the selected image (custom photo if set, otherwise the current sample) is shown unmodified as the final result; no recipe settings or white-balance shift are applied. Tag: "REFERENCE PHOTO". Panel hint: "Reference image · shows the final result for this recipe".
-- Both modes: apply a light vertical gradient overlay (top: 2% black, bottom: 28% black) for text legibility. Title block, bottom-left: recipe name in 18 pt bold white, with one line of description in 11 pt white at 85% opacity. Soft text shadow.
+- Both modes: apply a light vertical gradient overlay (top: 2% black, bottom: 28% black) for text legibility; over the black background this remains solid black. Title block, bottom-left: recipe name in 18 pt bold white, with one line of description in 11 pt white at 85% opacity. Soft text shadow.
 - **Change photo (per recipe):** opens an image picker and copies the chosen image into the recipe's local image store, marking the recipe dirty. The chosen image is used in whichever mode is active, so the user can switch between live rendering and the untouched reference for the same photo.
 - Below the image: when no custom photo is set, show three sample thumbnails (42×32 pt, 6 pt radius; selected has an accent border) and "Sample image 01 / 03". When a custom photo is set, replace the thumbnails with a 42×32 thumbnail of that photo, the caption "Live preview from custom photo" (Live mode) or "Reference image for this recipe" (Reference mode), and a "Use sample" small bordered button that clears the custom photo and returns to Live mode with samples.
 - Saving persists the custom photo and mode; Reset reverts to the last saved snapshot; Duplicating a recipe copies its custom photo and mode.
@@ -444,4 +445,4 @@ Check each of these in screenshots before release.
 - Touch Bar support.
 - iCloud sync.
 - iOS or iPadOS versions.
-- Models older than the four generations listed in the implementation spec.
+- Camera models not listed in the implementation spec (for example X-T20, X-T10, X-Pro1).

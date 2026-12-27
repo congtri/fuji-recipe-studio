@@ -151,16 +151,18 @@ enum AppScreen: String, CaseIterable {
 
 ```swift
 enum CameraGeneration: Int, Comparable, CaseIterable {
-    case gen3 = 1   // X-T3, X-T30, X-Pro2
+    case gen2 = 0   // X-T1 (X-Trans II)
+    case gen3 = 1   // X-T2, X-T3, X-T30, X-Pro2 (X-Trans III group)
     case gen4 = 2   // X-T4, X-Pro3, X-E4, X-T30 II, X-S10, X100V
     case gen5 = 3   // X-T5, X-H2, X-H2S, X-T30 III, X100VI
     case gen6 = 4   // X-T6
 }
 
 enum CameraModel: String, CaseIterable, Identifiable {
-    case xt3, xt30, xpro2            // gen3
-    case xt4, xpro3, xe4, xt30ii, xs10, x100v   // gen4
-    case xt5, xh2, xh2s, xt30iii, x100vi        // gen5
+    case xt1                                     // gen2
+    case xt2, xt3, xt30, xpro2                   // gen3
+    case xt4, xpro3, xe4, xt30ii, xs10, x100v    // gen4
+    case xt5, xh2, xh2s, xt30iii, x100vi         // gen5
     case xt6                                     // gen6
 
     var generation: CameraGeneration
@@ -170,7 +172,7 @@ enum CameraModel: String, CaseIterable, Identifiable {
 }
 ```
 
-The editor's model menu lists generations, not individual models. Store the selected generation for editing, and a specific model for connection status and profiles. Default: `xt4`.
+The editor's model menu lists generations, not individual models. Store the selected generation for editing, and a specific model for connection status and profiles. Default: `xt4`. Raw generation values are stable: `gen2 = 0` (X-T1), `gen3 = 1`, `gen4 = 2`, `gen5 = 3`, `gen6 = 4`. X-T1 uses `gen2` (core controls only); X-T2 shares the `gen3` feature set with X-T3/X-T30/X-Pro2. Additional SDK-listed models (X-S20, X-M5, GFX 50/100 series) are mapped to their nearest existing generation.
 
 Note: the mockup dropdown lists generation groups with a representative model name. The implementation must keep the group label text exactly as in section 6.1 of the companion spec.
 
@@ -335,24 +337,24 @@ This table drives sliders, pickers, validation, and writing to the camera. Put i
 | Key | Label (English) | Control | Range or options | Default | Supported from generation | Notes |
 |---|---|---|---|---|---|---|
 | `filmSimulation` | Film Simulation | Picker | FilmSimulation cases, subject to generation (section 5.1) | Classic Chrome | per option | |
-| `whiteBalance` | White Balance | Picker | WhiteBalance cases; auto-priority variants from gen 3 | Daylight | per option | |
-| `wbShift` | WB Shift (R / B) | 2D pad | R and B each −9…9, integers; one grid step = 5% of the pad | R +3, B −4 | all | Section 8; 19 × 19 = 361 dot grid at `(50 + r × 5%, 50 − b × 5%)` |
-| `dynamicRange` | Dynamic Range | Picker | Auto, DR100, DR200, DR400 | DR400 | all | ISO note, section 6.4 |
-| `dRangePriority` | D-Range Priority | Picker | Off, Auto, Weak, Strong | Off | gen 1–3 | Hidden on gen 4 |
-| `areaOptimalDRange` | Area Optimal D Range | Picker | On, Off | On | gen 4 | Replaces D-Range Priority |
-| `highlight` | Highlight | Slider | −2…4, step 0.5 | 1 | all | Paired with Shadow |
-| `shadow` | Shadow | Slider | −2…4, step 0.5 | 0 | all | Paired with Highlight |
-| `color` | Color | Slider | −4…4, step 1 | 2 | all | |
-| `sharpness` | Sharpness | Slider | −4…4, step 1 | −1 | all | |
-| `clarity` | Clarity | Slider | −5…5, step 1 | −2 | gen 2 | |
-| `highISONR` | High ISO NR | Slider | −4…4, step 1 | −4 | all | |
-| `monochromaticWC` | WC (Warm–Cool) | Slider | −9…9, step 1 | 0 | all | Only when film is ACROS or MONOCHROME |
-| `monochromaticMG` | MG (Green–Magenta) | Slider | −9…9, step 1 | 0 | all | Only when film is ACROS or MONOCHROME |
-| `colorChromeEffect` | Color Chrome Effect | Picker | Off, Weak, Strong | Strong | all | |
-| `colorChromeFXBlue` | Color Chrome FX Blue | Picker | Off, Weak, Strong | Weak | gen 2 | |
-| `grainRoughness` | Grain Effect | Picker | Off, Weak, Strong | Weak | all | Roughness |
-| `grainSize` | Grain Size | Picker | Small, Large | Small | gen 2 | |
-| `smoothSkin` | Smooth Skin Effect | Picker | Off, Weak, Strong | Off | gen 3 | |
+| `whiteBalance` | White Balance | Picker | WhiteBalance cases; auto-priority variants from gen5 | Daylight | per option | |
+| `wbShift` | WB Shift (R / B) | 2D pad | R and B each −9…9, integers; one grid step = 5% of the pad | R +3, B −4 | gen2+ | Section 8; 19 × 19 = 361 dot grid at `(50 + r × 5%, 50 − b × 5%)` |
+| `dynamicRange` | Dynamic Range | Picker | Auto, DR100, DR200, DR400 | DR400 | gen2+ | ISO note, section 6.4 |
+| `dRangePriority` | D-Range Priority | Picker | Off, Auto, Weak, Strong | Off | gen3–gen5 | Hidden on gen6 |
+| `areaOptimalDRange` | Area Optimal D Range | Picker | On, Off | On | gen6+ | Replaces D-Range Priority |
+| `highlight` | Highlight | Slider | −2…4, step 0.5 | 1 | gen2+ | Paired with Shadow |
+| `shadow` | Shadow | Slider | −2…4, step 0.5 | 0 | gen2+ | Paired with Highlight |
+| `color` | Color | Slider | −4…4, step 1 | 2 | gen2+ | |
+| `sharpness` | Sharpness | Slider | −4…4, step 1 | −1 | gen2+ | |
+| `clarity` | Clarity | Slider | −5…5, step 1 | −2 | gen4+ | |
+| `highISONR` | High ISO NR | Slider | −4…4, step 1 | −4 | gen2+ | |
+| `monochromaticWC` | WC (Warm–Cool) | Slider | −9…9, step 1 | 0 | gen3+ | Only when film is ACROS or MONOCHROME |
+| `monochromaticMG` | MG (Green–Magenta) | Slider | −9…9, step 1 | 0 | gen3+ | Only when film is ACROS or MONOCHROME |
+| `colorChromeEffect` | Color Chrome Effect | Picker | Off, Weak, Strong | Strong | gen3+ | |
+| `colorChromeFXBlue` | Color Chrome FX Blue | Picker | Off, Weak, Strong | Weak | gen4+ | |
+| `grainRoughness` | Grain Effect | Picker | Off, Weak, Strong | Weak | gen3+ | Roughness |
+| `grainSize` | Grain Size | Picker | Small, Large | Small | gen4+ | |
+| `smoothSkin` | Smooth Skin Effect | Picker | Off, Weak, Strong | Off | gen5+ | |
 
 Use one enum `ParameterKey` for all keys. Each key maps to its `ParameterSpec` (label, control kind, range, step, default, minimum generation, tooltip).
 
@@ -360,18 +362,19 @@ Use one enum `ParameterKey` for all keys. Each key maps to its `ParameterSpec` (
 
 | Film simulation | Supported from generation |
 |---|---|
-| Classic Chrome, PROVIA / Standard, Velvia / Vivid, ASTIA / Soft, PRO Neg. Hi, PRO Neg. Std, Classic Neg., ACROS, MONOCHROME | gen 1 |
-| ETERNA / Cinema, ETERNA Bleach Bypass | gen 2 |
-| Nostalgic Neg., REALA ACE | gen 3 |
+| PROVIA / Standard, Velvia / Vivid, ASTIA / Soft, Classic Chrome, PRO Neg. Hi, PRO Neg. Std, MONOCHROME | gen2 (X-T1 and newer) |
+| Classic Neg., ACROS | gen3 (X-T2 and newer) |
+| ETERNA / Cinema, ETERNA Bleach Bypass | gen4+ |
+| Nostalgic Neg., REALA ACE | gen5+ |
 
-Unsupported options are removed from the picker, not disabled.
+Classic Chrome on the X-T1 assumes firmware 3.00 or later. Unsupported options are removed from the picker, not disabled.
 
 ### 5.2 White balance availability
 
 | Option | Supported from generation |
 |---|---|
-| Daylight, Auto, Shade, Fluorescent 1–3, Incandescent, Underwater | gen 1 |
-| Auto Ambiance Priority, Auto White Priority | gen 3 |
+| Daylight, Auto, Shade, Fluorescent 1–3, Incandescent, Underwater | gen2+ |
+| Auto Ambiance Priority, Auto White Priority | gen5+ |
 
 If the selected white balance becomes unsupported after a model change, set it to `.daylight`.
 
@@ -382,7 +385,7 @@ If the selected white balance becomes unsupported after a model change, set it t
 ### 6.1 Generation mapping
 Use `CameraGeneration` to decide support. The mapping of models to generation is in section 4.1.
 
-Not covered in version 1.0: X-T2, X-T20, X-Pro1, and all GFX models. Do not guess support for these. If the user cannot find their model, the app must say so instead of showing a default set.
+Supported models are those listed in section 4.1, including X-T1 (`gen2`) and X-T2 (`gen3`). Not covered: models not listed there (for example X-T20, X-T10, X-Pro1). Do not guess support for unlisted models; the app must report an unsupported camera instead of showing a default set.
 
 ### 6.2 Support evaluation
 ```swift
@@ -396,7 +399,7 @@ Rules:
 - Picker options that are not supported are removed from the list.
 - If the current picker value is no longer supported, set it to the spec default.
 - Highlight and Shadow are supported on all generations. Their explanatory tooltip changes by generation (section 9.2).
-- Monochromatic WC and MG are shown only when film simulation is `.acros` or `.monochrome`, and only when the parameter is supported. Their minimum generation is 1.
+- Monochromatic WC and MG are shown only when film simulation is `.acros` or `.monochrome`, and only when the parameter is supported. Their minimum generation is gen3.
 
 ### 6.3 Feature table (for Camera Profiles)
 
@@ -590,6 +593,7 @@ Text when something is skipped: "Skipped because this camera model does not supp
 - Do not claim the approximation matches camera output.
 - Render on a background actor. Throttle to 50 ms during drags. Cache the last result.
 - Setting `previewQuality` to `.accurate` may use a higher-resolution sample. Setting `showGrainInPreview` to off removes the grain overlay.
+- **Image fitting and background:** the preview area has a solid `Color.black` background. `PreviewImageFit.fittedSize(container:sourceAspect:)` computes the largest size with the source aspect ratio that fits entirely within the current preview geometry (aspect-fit / contain); `AspectFitImage` centers the image at that size with no crop or distortion, leaving black letterbox/pillarbox space. Aspect ratios are taken from the source image dimensions (for rendered custom images, the rendered `CGImage` width/height; bundled samples are 1.6; raw reference images use `NSImage.size`). The fit recomputes whenever the preview geometry changes. The non-interactive image area ignores hit testing so overflowing content can never block header controls.
 - **Recipe preview mode and custom photo:** `Recipe.previewMode` is `.live` or `.reference` (default `.live`, unknown values decode as `.live`) and `Recipe.referenceImageID` optionally points to a copied custom image in `ReferenceImages/<uuid>.<ext>`. The preview header shows a sliding **Live | Reference** toggle; switching it updates `previewMode` and marks the recipe dirty. In Live mode the renderer applies the recipe approximation and white-balance shift to the current source image: the copied custom photo when `referenceImageID` is set and the file exists, otherwise the selected bundled sample (`PreviewRequest.customImageURL` selects the source, and `CIImage(contentsOf:options:)` applies orientation). In Reference mode the preview skips rendering and displays the selected image unmodified (custom photo if present, otherwise the raw sample) with the "REFERENCE PHOTO" tag and reference hint.
 - **Change photo** opens `NSOpenPanel` restricted to images (`UTType.image`), validates that ImageIO can decode the selection, copies it into the store, assigns a new ID to the current recipe, and marks the recipe dirty; it keeps the active Live/Reference mode. When a custom photo is set, the thumbnail row shows that photo, a mode-specific caption, and a "Use sample" button that clears `referenceImageID`, resets `previewMode` to `.live`, and returns to the sample preview. Save persists the ID and mode and removes unreferenced image files; Reset restores the saved snapshot (including mode/photo); Duplicate copies the image under a new ID and keeps the mode; Import clears `referenceImageID` and resets `previewMode` to `.live` because a recipe JSON file does not carry another machine's local image. If the referenced file is missing, Live mode falls back to the sample renderer.
 

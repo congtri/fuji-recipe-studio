@@ -170,6 +170,21 @@ private struct PreviewModeToggle: View {
     }
 }
 
+/// Aspect-fit calculations for the preview image. The whole image is always
+/// visible and centered; leftover area stays the preview's black background.
+enum PreviewImageFit {
+    static func fittedSize(container: CGSize, sourceAspect: CGFloat) -> CGSize {
+        let width = max(container.width, 0)
+        let height = max(container.height, 0)
+        guard width > 0, height > 0 else { return .zero }
+        let aspect = sourceAspect.isFinite && sourceAspect > 0 ? sourceAspect : 1.6
+        if width / height > aspect {
+            return CGSize(width: height * aspect, height: height)
+        }
+        return CGSize(width: width, height: width / aspect)
+    }
+}
+
 private struct PreviewRenderTrigger: Equatable {
     let request: PreviewRequest
     let showsReference: Bool
@@ -210,25 +225,30 @@ struct PreviewCard: View {
 
     var body: some View {
         let trigger = renderTrigger
-        let renderedAspect = customImage.map { aspectRatio(of: $0) } ?? 1.6
+        let renderedAspect: CGFloat = {
+            if let renderedImage, renderedImage.height > 0 {
+                return CGFloat(renderedImage.width) / CGFloat(renderedImage.height)
+            }
+            return customImage.map { aspectRatio(of: $0) } ?? 1.6
+        }()
         VStack(spacing: 8) {
             GeometryReader { geometry in
                 ZStack {
-                    Color.wbFrame
+                    Color.black
                     if isReferenceMode {
                         if let customImage {
-                            FilledImage(
+                            AspectFitImage(
                                 image: Image(nsImage: customImage),
                                 sourceAspect: aspectRatio(of: customImage)
                             )
                         } else if customImageURL == nil, let rawSampleImage {
-                            FilledImage(
+                            AspectFitImage(
                                 image: Image(nsImage: rawSampleImage),
                                 sourceAspect: aspectRatio(of: rawSampleImage)
                             )
                         }
                     } else if let renderedImage {
-                        FilledImage(
+                        AspectFitImage(
                             image: Image(decorative: renderedImage, scale: 1, orientation: .up),
                             sourceAspect: renderedAspect
                         )
@@ -375,37 +395,21 @@ struct PreviewCard: View {
     }
 }
 
-/// Resizable image scaled to fill its container, cropped around 48% vertically.
-private struct FilledImage: View {
+/// Resizable image scaled proportionally to fit entirely inside its container
+/// (no crop, no stretch), centered over the preview's black background.
+private struct AspectFitImage: View {
     let image: Image
     let sourceAspect: CGFloat
 
     var body: some View {
         GeometryReader { geometry in
             let container = geometry.size
-            let size = fittedSize(in: container)
+            let size = PreviewImageFit.fittedSize(container: container, sourceAspect: sourceAspect)
             image
                 .resizable()
                 .interpolation(.high)
                 .frame(width: size.width, height: size.height)
-                .offset(
-                    x: 0,
-                    y: (container.height - size.height) * 0.48
-                )
-                .frame(width: container.width, height: container.height, alignment: .top)
-                .clipped()
-        }
-    }
-
-    private func fittedSize(in container: CGSize) -> CGSize {
-        let aspect = max(sourceAspect, 0.01)
-        let containerAspect = container.width / max(container.height, 1)
-        if containerAspect > aspect {
-            let width = container.width
-            return CGSize(width: width, height: width / aspect)
-        } else {
-            let height = container.height
-            return CGSize(width: height * aspect, height: height)
+                .frame(width: container.width, height: container.height, alignment: .center)
         }
     }
 }

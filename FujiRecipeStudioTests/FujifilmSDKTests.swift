@@ -301,6 +301,8 @@ final class FujifilmSDKTests: XCTestCase {
     }
 
     func testCameraModelProductNameParsing() {
+        XCTAssertEqual(CameraModel(productName: "X-T1"), .xt1)
+        XCTAssertEqual(CameraModel(productName: "X-T2"), .xt2)
         XCTAssertEqual(CameraModel(productName: "X-T3"), .xt3)
         XCTAssertEqual(CameraModel(productName: "FUJIFILM X-T4"), .xt4)
         XCTAssertEqual(CameraModel(productName: "GFX100S"), .gfx100s)

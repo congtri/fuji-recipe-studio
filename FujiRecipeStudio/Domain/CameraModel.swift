@@ -1,13 +1,13 @@
 import Foundation
 
-/// The four supported camera generations.
+/// The supported camera generations.
 ///
-/// The raw value is the generation level used by the parameter table in the
-/// implementation specification (1 = supported on every model, 2 = X-T4 era,
-/// 3 = X-T5 era, 4 = X-T6). The case names follow the public X-Trans naming
-/// used by the specification.
+/// Raw values are stable generation levels used by persistence and the
+/// parameter support table: 0 = X-T1 (X-Trans II), 1 = X-T3 era (X-Trans III,
+/// also X-T2), 2 = X-T4 era, 3 = X-T5 era, 4 = X-T6.
 enum CameraGeneration: Int, Codable, Comparable, CaseIterable, Identifiable, Sendable {
-    case gen3 = 1   // X-T3, X-T30, X-Pro2
+    case gen2 = 0   // X-T1
+    case gen3 = 1   // X-T2, X-T3, X-T30, X-Pro2
     case gen4 = 2   // X-T4, X-Pro3, X-E4, X-T30 II, X-S10, X100V
     case gen5 = 3   // X-T5, X-H2, X-H2S, X-T30 III, X100VI
     case gen6 = 4   // X-T6
@@ -21,6 +21,7 @@ enum CameraGeneration: Int, Codable, Comparable, CaseIterable, Identifiable, Sen
     /// User-facing group label (not localized: it names camera families).
     var groupName: String {
         switch self {
+        case .gen2: return "Gen 2 (X-Trans II)"
         case .gen3: return "Gen 3 (X-Trans III)"
         case .gen4: return "Gen 4 (X-Trans IV)"
         case .gen5: return "Gen 5 (X-Trans V)"
@@ -30,7 +31,8 @@ enum CameraGeneration: Int, Codable, Comparable, CaseIterable, Identifiable, Sen
 
     var familyName: String {
         switch self {
-        case .gen3: return "X-T3 / X-T30 / X-Pro2"
+        case .gen2: return "X-T1"
+        case .gen3: return "X-T2 / X-T3 / X-T30 / X-Pro2"
         case .gen4: return "X-T4 / X-Pro3 / X-E4 / X-T30 II / X-S10 / X100V"
         case .gen5: return "X-T5 / X-H2 / X-H2S / X-T30 III / X100VI"
         case .gen6: return "X-T6"
@@ -39,6 +41,7 @@ enum CameraGeneration: Int, Codable, Comparable, CaseIterable, Identifiable, Sen
 
     var representativeModel: CameraModel {
         switch self {
+        case .gen2: return .xt1
         case .gen3: return .xt3
         case .gen4: return .xt4
         case .gen5: return .xt5
@@ -57,7 +60,8 @@ enum CameraGeneration: Int, Codable, Comparable, CaseIterable, Identifiable, Sen
 }
 
 enum CameraModel: String, Codable, CaseIterable, Identifiable, Sendable {
-    case xt3, xt30, xpro2
+    case xt1
+    case xt2, xt3, xt30, xpro2
     case xt4, xpro3, xe4, xt30ii, xs10, x100v
     case xt5, xh2, xh2s, xt30iii, x100vi
     case xt6
@@ -74,7 +78,9 @@ enum CameraModel: String, Codable, CaseIterable, Identifiable, Sendable {
 
     var generation: CameraGeneration {
         switch self {
-        case .xt3, .xt30, .xpro2, .gfx50s, .gfx50r:
+        case .xt1:
+            return .gen2
+        case .xt2, .xt3, .xt30, .xpro2, .gfx50s, .gfx50r:
             return .gen3
         case .xt4, .xpro3, .xe4, .xt30ii, .xs10, .x100v, .gfx100, .gfx100s, .gfx50sii:
             return .gen4
@@ -87,6 +93,8 @@ enum CameraModel: String, Codable, CaseIterable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
+        case .xt1: return "X-T1"
+        case .xt2: return "X-T2"
         case .xt3: return "X-T3"
         case .xt30: return "X-T30"
         case .xpro2: return "X-Pro2"

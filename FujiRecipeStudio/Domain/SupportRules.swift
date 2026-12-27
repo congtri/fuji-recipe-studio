@@ -6,8 +6,12 @@ extension FilmSimulation {
     /// Minimum camera generation that supports this simulation.
     var minimumGeneration: CameraGeneration {
         switch self {
-        case .classicChrome, .provia, .velvia, .astia, .proNegHi, .proNegStd,
-             .classicNeg, .acros, .monochrome:
+        case .provia, .velvia, .astia, .proNegHi, .proNegStd, .monochrome:
+            return .gen2
+        case .classicChrome:
+            // Added to the X-T1 by firmware 3.00.
+            return .gen2
+        case .classicNeg, .acros:
             return .gen3
         case .eternaCinema, .eternaBleachBypass:
             return .gen4
@@ -25,7 +29,7 @@ extension WhiteBalance {
             return .gen5
         case .daylight, .auto, .shade, .fluorescent1, .fluorescent2, .fluorescent3,
              .incandescent, .underwater:
-            return .gen3
+            return .gen2
         }
     }
 }
