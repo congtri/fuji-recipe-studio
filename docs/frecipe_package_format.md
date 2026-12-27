@@ -97,7 +97,9 @@ structure, compression, thumbnail and validation rules above.
 On first launch `SeedData.recipes()` writes their configurations to
 `recipes.json`, and `DefaultRecipeSeeder` installs each package's embedded
 photos and thumbnail into `RecipeAssets/<recipeID>/` when no assets exist for
-that default recipe id yet. They can also be imported manually like any other
+that default recipe id yet. Existing data directories that still contain only
+the legacy placeholder demo recipes are migrated once to these defaults while
+keeping user-created recipes. They can also be imported manually like any other
 `.frecipe` file. To regenerate them after changing a recipe definition or a
 source photo, run:
 

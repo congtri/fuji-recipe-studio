@@ -210,14 +210,29 @@ final class AppState {
 
         // The editor always opens recipes in Reference preview mode, so any
         // stored mode is reset to the default when the app starts.
-        let loadedRecipes = store.loadRecipes().map(Self.withDefaultPreviewMode)
-        self.recipes = loadedRecipes
-        let catalog = service.loadAssetsCatalog()
-        self.recipeAssets = catalog
-        if let first = loadedRecipes.first {
+        var migratedRecipes = store.loadRecipes().map(Self.withDefaultPreviewMode)
+        var migratedCatalog = service.loadAssetsCatalog()
+        // Existing installs that only have the legacy placeholder demo recipes
+        // are upgraded to the bundled default recipes once, preserving any
+        // user-created recipes.
+        let migratedLegacyContent = DefaultRecipeSeeder.migrateLegacyDemoContentIfNeeded(
+            recipes: &migratedRecipes,
+            recipeAssets: &migratedCatalog,
+            packageService: service
+        )
+        if migratedLegacyContent {
+            store.saveRecipesSync(migratedRecipes)
+            var migratedSlots = CameraSlot.normalized(store.loadSlots())
+            if DefaultRecipeSeeder.migrateLegacySlotsIfNeeded(&migratedSlots) {
+                store.saveSlotsSync(migratedSlots)
+            }
+        }
+        self.recipes = migratedRecipes
+        self.recipeAssets = migratedCatalog
+        if let first = migratedRecipes.first {
             self.currentRecipe = first
             self.savedSnapshot = first
-            self.savedAssetsSnapshot = catalog[first.id] ?? RecipeAssets(recipeID: first.id)
+            self.savedAssetsSnapshot = migratedCatalog[first.id] ?? RecipeAssets(recipeID: first.id)
         } else {
             let fresh = Recipe(name: L("recipe.untitled"), cameraModel: generation.representativeModel)
             self.currentRecipe = fresh

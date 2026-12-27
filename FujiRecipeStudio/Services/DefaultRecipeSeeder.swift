@@ -10,6 +10,74 @@ import Foundation
 /// so user edits, deletions and imported copies are never touched.
 enum DefaultRecipeSeeder {
 
+    /// Stable ids of the placeholder demo recipes seeded by builds before the
+    /// bundled default recipes existed. A one-time migration replaces them.
+    static let legacyDemoRecipeIDs: Set<UUID> = [
+        UUID(uuidString: "A1000000-0000-4000-8000-000000000001")!,
+        UUID(uuidString: "A1000000-0000-4000-8000-000000000002")!,
+        UUID(uuidString: "A1000000-0000-4000-8000-000000000003")!,
+        UUID(uuidString: "A1000000-0000-4000-8000-000000000004")!,
+        UUID(uuidString: "A1000000-0000-4000-8000-000000000005")!
+    ]
+
+    private static let legacyDemoSlotNames = [
+        "Coastal Walk", "Everyday Nostalgia", "Soft Monochrome"
+    ]
+
+    /// Upgrades an existing data directory that still has only the old
+    /// placeholder demo recipes: the legacy demo entries are replaced with the
+    /// five bundled default recipes while user-created recipes are preserved.
+    ///
+    /// Runs at most once naturally: once the new default recipe ids exist the
+    /// guard fails, so later user deletions of a default recipe are respected.
+    @discardableResult
+    static func migrateLegacyDemoContentIfNeeded(
+        recipes: inout [Recipe],
+        recipeAssets: inout [UUID: RecipeAssets],
+        packageService: RecipePackageService
+    ) -> Bool {
+        let hasNewDefaults = recipes.contains { SeedData.defaultRecipeIDs.contains($0.id) }
+        let legacyIDs = recipes.filter { legacyDemoRecipeIDs.contains($0.id) }.map(\.id)
+        guard !hasNewDefaults, !legacyIDs.isEmpty else { return false }
+
+        for id in legacyIDs {
+            packageService.removeAssets(for: id)
+            recipeAssets[id] = nil
+        }
+        recipes.removeAll { legacyDemoRecipeIDs.contains($0.id) }
+        recipes.insert(contentsOf: SeedData.recipes(), at: 0)
+        return true
+    }
+
+    /// Updates untouched seeded transfer slots C1–C3 from the legacy demo
+    /// recipes to the replacement default recipes.
+    @discardableResult
+    static func migrateLegacySlotsIfNeeded(
+        _ slots: inout [CameraSlot],
+        defaults: [Recipe] = SeedData.recipes()
+    ) -> Bool {
+        var changed = false
+        let count = min(legacyDemoSlotNames.count, slots.count, defaults.count)
+        for index in 0..<count {
+            guard let existing = slots[index].recipe,
+                  existing.name == legacyDemoSlotNames[index] else {
+                continue
+            }
+            let recipe = defaults[index]
+            slots[index] = CameraSlot(
+                index: slots[index].index,
+                recipe: SlotRecipe(
+                    name: recipe.name,
+                    filmSimulation: recipe.filmSimulation,
+                    writtenAt: existing.writtenAt,
+                    parameters: recipe.parameters
+                )
+            )
+            changed = true
+        }
+        return changed
+    }
+
     /// Location of a bundled default package. Xcode's synchronized resource
     /// phase may copy the files either into the resources root or into a
     /// `DefaultRecipes` subdirectory, so both places are checked.

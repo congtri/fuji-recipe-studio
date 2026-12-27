@@ -297,8 +297,11 @@ come from the bundled `.frecipe` packages in `Resources/DefaultRecipes/`:
 `DefaultRecipeSeeder` installs each package into managed storage
 (`RecipeAssets/<recipeID>/`) when the matching default recipe id has no assets
 yet, so later launches, edits, deletions and imported copies are left alone.
-The same `.frecipe` files can also be imported manually through **Import** or
-**File ▸ Open…**.
+Existing installs that still contain only the legacy placeholder demo recipes
+(`Coastal Walk`, `Everyday Nostalgia`, …) are upgraded once: those legacy demo
+entries and their untouched C1–C3 slots are replaced by the bundled default
+recipes while user-created recipes are preserved. The same `.frecipe` files can
+also be imported manually through **Import** or **File ▸ Open…**.
 
 ### 4.5 CameraProfile
 
