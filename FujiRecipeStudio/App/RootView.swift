@@ -114,8 +114,6 @@ struct RootView: View {
         switch appState.screen {
         case .editor:
             RecipeEditorView()
-        case .recipes:
-            MyRecipesView()
         case .transfer:
             CameraTransferView()
         case .library:

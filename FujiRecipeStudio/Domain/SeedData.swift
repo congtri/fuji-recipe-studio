@@ -1,6 +1,6 @@
 import Foundation
 
-/// Demo content written on first launch (and bundled library seed).
+/// Demo content written on first launch.
 enum SeedData {
 
     private static func params(_ configure: (inout RecipeParameters) -> Void = { _ in }) -> RecipeParameters {
@@ -142,95 +142,4 @@ enum SeedData {
         ]
     }
 
-    // MARK: - Library
-
-    static func library() -> [LibraryItem] {
-        [
-            LibraryItem(
-                id: uuid("C1000000-0000-4000-8000-000000000001"),
-                name: "Kodachrome Skies",
-                filmSimulation: .classicChrome,
-                compatibleModels: [.xt4, .xt5, .x100vi],
-                parameters: params { p in
-                    p.whiteBalance = .daylight; p.wbShiftR = 3; p.wbShiftB = -4
-                    p.dynamicRange = .dr400; p.dRangePriority = .off
-                    p.highlight = 0; p.shadow = 1; p.color = 3; p.sharpness = 0
-                    p.clarity = 1; p.highISONR = -4
-                    p.colorChromeEffect = .strong; p.colorChromeFXBlue = .weak
-                    p.grainRoughness = .weak; p.grainSize = .small; p.smoothSkin = .off
-                }
-            ),
-            LibraryItem(
-                id: uuid("C1000000-0000-4000-8000-000000000002"),
-                name: "Nostalgic Summer",
-                filmSimulation: .nostalgicNeg,
-                compatibleModels: [.xt5, .xh2, .x100vi],
-                parameters: params { p in
-                    p.whiteBalance = .auto; p.wbShiftR = 2; p.wbShiftB = -2
-                    p.dynamicRange = .dr400; p.dRangePriority = .auto
-                    p.highlight = -1; p.shadow = 2; p.color = 2; p.sharpness = -1
-                    p.clarity = -1; p.highISONR = -3
-                    p.colorChromeEffect = .strong; p.colorChromeFXBlue = .strong
-                    p.grainRoughness = .weak; p.grainSize = .large; p.smoothSkin = .off
-                }
-            ),
-            LibraryItem(
-                id: uuid("C1000000-0000-4000-8000-000000000003"),
-                name: "Neon Night",
-                filmSimulation: .classicNeg,
-                compatibleModels: [.xt4, .x100v, .xs10],
-                parameters: params { p in
-                    p.whiteBalance = .auto; p.wbShiftR = 4; p.wbShiftB = -5
-                    p.dynamicRange = .dr200; p.dRangePriority = .off
-                    p.highlight = -2; p.shadow = 2; p.color = 2; p.sharpness = -1
-                    p.clarity = 1; p.highISONR = -4
-                    p.colorChromeEffect = .strong; p.colorChromeFXBlue = .strong
-                    p.grainRoughness = .strong; p.grainSize = .large; p.smoothSkin = .off
-                }
-            ),
-            LibraryItem(
-                id: uuid("C1000000-0000-4000-8000-000000000004"),
-                name: "Emerald Forest",
-                filmSimulation: .velvia,
-                compatibleModels: [.xt4, .xt30ii, .xs10],
-                parameters: params { p in
-                    p.whiteBalance = .daylight; p.wbShiftR = 1; p.wbShiftB = -2
-                    p.dynamicRange = .dr400; p.dRangePriority = .off
-                    p.highlight = -1; p.shadow = 2; p.color = 4; p.sharpness = 1
-                    p.clarity = 1; p.highISONR = -4
-                    p.colorChromeEffect = .strong; p.colorChromeFXBlue = .weak
-                    p.grainRoughness = .off; p.grainSize = .small; p.smoothSkin = .off
-                }
-            ),
-            LibraryItem(
-                id: uuid("C1000000-0000-4000-8000-000000000005"),
-                name: "Silver Grain",
-                filmSimulation: .acros,
-                compatibleModels: [.xt4, .xpro3, .xt30ii],
-                parameters: params { p in
-                    p.whiteBalance = .daylight; p.wbShiftR = 2; p.wbShiftB = -1
-                    p.dynamicRange = .dr400; p.dRangePriority = .off
-                    p.highlight = 1; p.shadow = 2; p.color = 0; p.sharpness = 1
-                    p.clarity = 2; p.highISONR = -4
-                    p.monochromaticWC = 3; p.monochromaticMG = -2
-                    p.colorChromeEffect = .strong; p.colorChromeFXBlue = .weak
-                    p.grainRoughness = .strong; p.grainSize = .large; p.smoothSkin = .off
-                }
-            ),
-            LibraryItem(
-                id: uuid("C1000000-0000-4000-8000-000000000006"),
-                name: "REALA Portrait",
-                filmSimulation: .realaAce,
-                compatibleModels: [.xt5, .xh2, .x100vi, .xt6],
-                parameters: params { p in
-                    p.whiteBalance = .auto; p.wbShiftR = 1; p.wbShiftB = 1
-                    p.dynamicRange = .dr400; p.dRangePriority = .auto
-                    p.highlight = -1; p.shadow = 1; p.color = 1; p.sharpness = -1
-                    p.clarity = -1; p.highISONR = -3
-                    p.colorChromeEffect = .strong; p.colorChromeFXBlue = .weak
-                    p.grainRoughness = .off; p.grainSize = .small; p.smoothSkin = .weak
-                }
-            )
-        ]
-    }
 }

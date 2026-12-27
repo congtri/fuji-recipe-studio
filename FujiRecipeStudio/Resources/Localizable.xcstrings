@@ -783,104 +783,121 @@
         }
       }
     },
-    "library.add": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add to My Recipes"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Thêm vào Công thức của tôi"
-          }
-        }
-      }
-    },
-    "library.added": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Added"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đã thêm"
-          }
-        }
-      }
-    },
-    "library.count.one": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 sample recipe"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 công thức mẫu"
-          }
-        }
-      }
-    },
-    "library.count.other": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%ld sample recipes"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%ld công thức mẫu"
-          }
-        }
-      }
-    },
     "library.hint": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sample recipes you can add to your collection"
+            "value": "All your saved recipes"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Các công thức mẫu bạn có thể thêm vào bộ sưu tập"
+            "value": "Tất cả công thức đã lưu của bạn"
           }
         }
       }
     },
-    "library.sampleRecipe": {
+    "library.nextImage": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sample recipe"
+            "value": "Next photo"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Công thức mẫu"
+            "value": "Ảnh tiếp theo"
+          }
+        }
+      }
+    },
+    "library.nextPage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next page"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trang sau"
+          }
+        }
+      }
+    },
+    "library.noRecipes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recipes yet. Create one to get started."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa có công thức nào. Hãy tạo công thức đầu tiên."
+          }
+        }
+      }
+    },
+    "library.pageIndicator": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %ld of %ld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trang %ld / %ld"
+          }
+        }
+      }
+    },
+    "library.previousImage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous photo"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh trước"
+          }
+        }
+      }
+    },
+    "library.previousPage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous page"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trang trước"
           }
         }
       }
@@ -1034,23 +1051,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tài liệu Fujifilm"
-          }
-        }
-      }
-    },
-    "menu.myRecipes": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "My Recipes"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Công thức của tôi"
           }
         }
       }
@@ -2874,74 +2874,6 @@
         }
       }
     },
-    "recipes.col.camera": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CAMERA"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MÁY ẢNH"
-          }
-        }
-      }
-    },
-    "recipes.col.film": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "FILM SIMULATION"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MÔ PHỎNG PHIM"
-          }
-        }
-      }
-    },
-    "recipes.col.name": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "NAME"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "TÊN"
-          }
-        }
-      }
-    },
-    "recipes.col.updated": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "UPDATED"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CẬP NHẬT"
-          }
-        }
-      }
-    },
     "recipes.count.one": {
       "extractionState": "manual",
       "localizations": {
@@ -3010,23 +2942,6 @@
         }
       }
     },
-    "recipes.hint": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All your recipes"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tất cả công thức của bạn"
-          }
-        }
-      }
-    },
     "recipes.new": {
       "extractionState": "manual",
       "localizations": {
@@ -3040,23 +2955,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Công thức mới"
-          }
-        }
-      }
-    },
-    "recipes.searchPlaceholder": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search recipes"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tìm công thức"
           }
         }
       }
@@ -3091,23 +2989,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chưa có ảnh thu nhỏ"
-          }
-        }
-      }
-    },
-    "recipes.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "My Recipes"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Công thức của tôi"
           }
         }
       }
@@ -3159,23 +3040,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hồ sơ máy ảnh"
-          }
-        }
-      }
-    },
-    "screen.recipes.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "My Recipes"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Công thức của tôi"
           }
         }
       }
@@ -3628,13 +3492,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@” will be removed from My Recipes. This cannot be undone."
+            "value": "“%@” will be removed from the Recipe Library. This cannot be undone."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@” sẽ bị xóa khỏi Công thức của tôi. Không thể hoàn tác."
+            "value": "“%@” sẽ bị xóa khỏi Thư viện công thức. Không thể hoàn tác."
           }
         }
       }
@@ -3907,6 +3771,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tên công thức"
+          }
+        }
+      }
+    },
+    "toolbar.renameHelp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-click to rename"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nháy đúp để đổi tên"
           }
         }
       }

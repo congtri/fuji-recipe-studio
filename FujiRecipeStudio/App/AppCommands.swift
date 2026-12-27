@@ -35,7 +35,7 @@ struct AppCommands: Commands {
             .keyboardShortcut("d", modifiers: [.command, .shift])
 
             Button(L("menu.deleteRecipe")) {
-                deleteSelectedRecipe()
+                deleteCurrentRecipe()
             }
         }
 
@@ -66,11 +66,6 @@ struct AppCommands: Commands {
                 appState.screen = .editor
             }
             .keyboardShortcut("1", modifiers: .command)
-
-            Button(L("menu.myRecipes")) {
-                appState.screen = .recipes
-            }
-            .keyboardShortcut("2", modifiers: .command)
 
             Button(L("menu.cameraTransfer")) {
                 appState.screen = .transfer
@@ -120,12 +115,10 @@ struct AppCommands: Commands {
         }
     }
 
-    private func deleteSelectedRecipe() {
-        guard appState.screen == .recipes,
-              let id = appState.selectedRecipeID,
-              let recipe = appState.recipes.first(where: { $0.id == id }) else {
-            return
-        }
-        appState.requestDeleteRecipe(recipe)
+    /// Delete Recipe menu item: deletes the recipe open in the editor (the
+    /// Recipe Library cards have their own Delete action).
+    private func deleteCurrentRecipe() {
+        guard appState.screen == .editor else { return }
+        appState.requestDeleteRecipe(appState.currentRecipe)
     }
 }

@@ -158,10 +158,45 @@ each recipe. On launch the app restores each recipe's assets from
   photos with a cover badge, **Set as cover**, **Add photo**, and a context menu.
   **Change photo** adds the first sample photo or replaces the selected one.
   JPEG, HEIC and PNG files are accepted.
-* **My Recipes** rows show the 4:3 rounded thumbnail (`aspectFill`) loaded
-  asynchronously from cache; a placeholder is shown when no thumbnail exists.
-  **Recipe Library** cards show the matching saved recipe's thumbnail when the
-  sample recipe has been added to My Recipes, otherwise a placeholder.
+* **Editor topbar title**: double-click the recipe name to rename it inline
+  (Return or clicking away commits, Escape cancels). Renaming uses the existing
+  recipe rename path, so it is undoable and marks the recipe unsaved.
+* **Recipe Library** is the single home of the saved recipes (the former
+  "My Recipes" screen and the bundled sample-recipe list were removed). Cards
+  keep the 3-column × 2-row layout (six cards per page) and are dominated by a
+  large 4:3 image container (card width minus padding, ~77% of the card height)
+  with `aspectFill`, rounded corners and a placeholder when the recipe has no
+  photos. Below the image are the name, a compact metadata line (film
+  simulation · camera model · updated date) and **Open / Duplicate / Delete**.
+  Search and the film filter apply to the cards; when the filtered list needs
+  more than six cards, `<` and `>` buttons with a `Page X of Y` indicator switch
+  pages (changing the search/filter resets to page 1, deleting the last card of
+  the last page falls back to the previous page). The panel header also has the
+  `+ New recipe` action.
+* **Recipe Library image carousel** (`RecipeCarousel`, `LibraryRecipeCard`):
+  a card displays the recipe's embedded sample photos, ordered with the selected
+  cover photo first and the remaining photos in their stored order (the first
+  photo when no cover is set). With two or more photos:
+  * the left and right halves of the image are click zones for previous / next
+    photo with wrap-around (last → first, first → last);
+  * the hovered side shows a subtle translucent chevron (never over the dots or
+    the text below); horizontal swipe (trackpad click-drag / Magic Mouse) also
+    moves one photo;
+  * clickable pagination dots sit centered near the bottom of the image on a
+    translucent capsule, highlighting the current photo; clicking a dot jumps
+    directly to it;
+  * navigation never opens the recipe and never touches package files,
+    recompression or thumbnail regeneration.
+
+  With one photo the image is shown without zones, arrows or dots; with no
+  photos the existing placeholder is shown. Each card keeps its own current
+  image index in local view state, reset to the cover when the card's photo set
+  changes or the page is revisited. Images are decoded off the main thread from
+  the optimized embedded copy (`photos/<id>.jpg`, never the full-resolution
+  original) with ImageIO at 1024 px, served from `SamplePhotoThumbnailCache`
+  (synchronous cache hits + hover prefetch of the neighbor, 64 MB / 300 items).
+  The dedicated thumbnail (`thumbnail.jpg`) is shown as an instant low-res
+  backdrop behind the cover photo while the optimized photo decodes.
 
 The 4:3 thumbnail frame is a display container requirement: stored thumbnails
 keep the source aspect ratio and are never cropped or upscaled, and the frame

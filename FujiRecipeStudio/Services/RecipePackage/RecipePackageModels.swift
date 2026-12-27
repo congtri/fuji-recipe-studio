@@ -327,6 +327,17 @@ struct RecipePhotoAsset: Equatable, Sendable, Identifiable {
         if fileManager.fileExists(atPath: storedURL.path) { return storedURL }
         return nil
     }
+
+    /// Image used by the Recipe Library carousel. It prefers the optimized copy
+    /// embedded in the package (`photos/<id>.jpg`) so full-resolution originals
+    /// are never decoded just to display a card, and falls back to the original
+    /// only when the optimized file is unavailable.
+    var embeddedImageURL: URL? {
+        let fileManager = FileManager.default
+        if fileManager.fileExists(atPath: storedURL.path) { return storedURL }
+        if let originalURL, fileManager.fileExists(atPath: originalURL.path) { return originalURL }
+        return nil
+    }
 }
 
 struct RecipeThumbnailAsset: Equatable, Sendable {

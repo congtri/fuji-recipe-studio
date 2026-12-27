@@ -64,8 +64,8 @@ struct RecipeThumbnailView: View {
     }
 }
 
-/// Placeholder used where no recipe exists yet (for example a sample recipe
-/// that has not been added to My Recipes). Same 4:3 frame and rounded corners.
+/// Empty 4:3 thumbnail placeholder shown when a recipe has no thumbnail yet.
+/// Same frame and rounded corners as `RecipeThumbnailView`.
 struct RecipeThumbnailPlaceholder: View {
     let identifier: String
     var cornerRadius: CGFloat = 8

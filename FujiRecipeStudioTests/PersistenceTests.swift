@@ -210,11 +210,6 @@ final class PersistenceTests: XCTestCase {
         let profilesEnvelope = try jsonObject(at: directory.appendingPathComponent("profiles.json"))
         XCTAssertEqual(profilesEnvelope["schemaVersion"] as? Int, 1)
         XCTAssertEqual(profilesEnvelope["demo"] as? Bool, true)
-
-        let library = store.loadLibrary()
-        XCTAssertEqual(library.count, 6)
-        XCTAssertEqual(library.first?.name, "Kodachrome Skies")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent("library.json").path))
     }
 
     func testSavingClearsDemoFlagAndPersistsAcrossReload() throws {

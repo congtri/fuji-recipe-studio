@@ -152,12 +152,6 @@ final class RecipeStore: @unchecked Sendable {
         return loaded
     }
 
-    func loadLibrary() -> [LibraryItem] {
-        load([LibraryItem].self, fileName: "library", payloadKey: "library") {
-            Self.bundledLibrarySeed() ?? SeedData.library()
-        }
-    }
-
     // MARK: - Saves
 
     func saveRecipes(_ recipes: [Recipe]) {
@@ -283,14 +277,6 @@ final class RecipeStore: @unchecked Sendable {
             logger.error("Could not move corrupt file \(fileName, privacy: .public).json: \(String(describing: error), privacy: .public)")
             try? FileManager.default.removeItem(at: source)
         }
-    }
-
-    private static func bundledLibrarySeed() -> [LibraryItem]? {
-        guard let url = Bundle.main.url(forResource: "library_seed", withExtension: "json"),
-              let data = try? Data(contentsOf: url) else { return nil }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode([LibraryItem].self, from: data)
     }
 
     enum StoreError: Error {

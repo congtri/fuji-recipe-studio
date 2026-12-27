@@ -17,8 +17,8 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
     var parameters: RecipeParameters
     var createdAt: Date
     var updatedAt: Date
-    /// The camera the recipe was created for (shown in the My Recipes table
-    /// and copied from the first compatible model when added from the library).
+    /// The camera the recipe was created for (shown on the Recipe Library card
+    /// and in the editor).
     var cameraModel: CameraModel
     /// Identifier of the custom photo selected for this recipe, if any. The
     /// image bytes live beside the JSON store in `ReferenceImages/`. It is

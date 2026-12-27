@@ -20,13 +20,18 @@ final class FujiRecipeStudioUITests: XCTestCase {
         }
     }
 
-    private func launchFreshApp() {
+    private func launchFreshApp(fixture: String? = nil) {
         app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-ApplePersistenceIgnoreState", "YES"]
         app.launchEnvironment["FUJI_RECIPE_STUDIO_DATA_DIR"] = dataDirectoryName
         // Keep UI tests deterministic: use the in-memory demo transport instead
         // of probing real cameras through the Fujifilm SDK.
         app.launchEnvironment["FUJI_RECIPE_STUDIO_TRANSPORT"] = "stub"
+        // Optional debug-only fixture that seeds sample photos into the demo
+        // recipes (used by the Recipe Library carousel test).
+        if let fixture {
+            app.launchEnvironment["FUJI_RECIPE_STUDIO_UI_FIXTURE"] = fixture
+        }
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "App did not reach the foreground")
     }
@@ -121,9 +126,40 @@ final class FujiRecipeStudioUITests: XCTestCase {
         app.typeKey(key, modifierFlags: shift ? [.command, .shift] : .command)
     }
 
-    // MARK: - 1. Launch and navigate all six screens
+    /// Types `query` into a search field and verifies the field really contains
+    /// it. Window focus can occasionally be stolen during UI test runs, so the
+    /// clear + type sequence is retried once before failing.
+    private func typeSearch(_ query: String, into identifier: String = "library.search.field") {
+        let field = element(identifier)
+        waitFor(field)
+        for attempt in 0..<2 {
+            field.click()
+            pressCommand("a")
+            app.typeKey(.delete, modifierFlags: [])
+            field.typeText(query)
+            if waitUntil(timeout: attempt == 0 ? 2.5 : 4, { (self.element(identifier).value as? String) == query }) {
+                return
+            }
+        }
+        XCTFail("Search field \(identifier) should contain '\(query)', got '\(String(describing: element(identifier).value))'")
+    }
 
-    func testLaunchSwitchThroughAllSixScreensWithSidebarAndShortcuts() {
+    /// Clicks the visual center of an element using window-relative coordinates.
+    /// Used for the carousel's left/right image zones: XCUITest's accessibility
+    /// hit test reports them as not hittable even though real mouse and trackpad
+    /// clicks work, so the click is synthesized at the element's center instead.
+    private func clickCenter(of target: XCUIElement) {
+        let window = app.windows.firstMatch
+        let windowFrame = window.frame
+        let frame = target.frame
+        window.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX - windowFrame.minX, dy: frame.midY - windowFrame.minY))
+            .click()
+    }
+
+    // MARK: - 1. Launch and navigate all five screens
+
+    func testLaunchSwitchThroughAllScreensWithSidebarAndShortcuts() {
         // Editor opens on the first demo recipe.
         waitFor(element("toolbar.recipeName"))
         XCTAssertEqual(element("toolbar.recipeName").value as? String, "Coastal Walk")
@@ -134,9 +170,11 @@ final class FujiRecipeStudioUITests: XCTestCase {
             "Connection pill should show X-T4 Connected, got '\(text("toolbar.connectionPill"))'"
         )
 
+        // My Recipes was merged into the Recipe Library: its sidebar entry is gone.
+        XCTAssertFalse(element("sidebar.recipes").exists, "The My Recipes screen should no longer exist")
+
         // Sidebar navigation through all screens.
         let sidebarDestinations: [(String, String)] = [
-            ("sidebar.recipes", "My Recipes"),
             ("sidebar.transfer", "Camera Transfer"),
             ("sidebar.library", "Recipe Library"),
             ("sidebar.profiles", "Camera Profiles"),
@@ -149,9 +187,8 @@ final class FujiRecipeStudioUITests: XCTestCase {
             waitForText("toolbar.screenTitle", equals: expected)
         }
 
-        // ⌘1–⌘5 activate the same screens.
+        // ⌘1 and ⌘3–⌘5 activate the same screens (⌘2 belonged to My Recipes).
         let shortcutDestinations: [(String, String)] = [
-            ("2", "My Recipes"),
             ("3", "Camera Transfer"),
             ("4", "Recipe Library"),
             ("5", "Camera Profiles")
@@ -302,80 +339,82 @@ final class FujiRecipeStudioUITests: XCTestCase {
         XCTAssertEqual(element("transfer.writeButton").label, "Overwrite C1")
     }
 
-    // MARK: - 6. Create, duplicate and delete a recipe in My Recipes
+    // MARK: - 6. Create, duplicate and delete a recipe in the Recipe Library
 
-    func testCreateDuplicateAndDeleteRecipeInMyRecipes() {
-        element("sidebar.recipes").click()
-        waitForText("toolbar.screenTitle", equals: "My Recipes")
-        waitForText("recipes.count", equals: "5 recipes")
+    func testCreateDuplicateAndDeleteRecipeInRecipeLibrary() {
+        element("sidebar.library").click()
+        waitForText("toolbar.screenTitle", equals: "Recipe Library")
+        waitForText("library.count", equals: "5 recipes")
+        waitFor(element("library.card.Coastal Walk"))
+        waitFor(element("library.card.Cinema Evening"))
+        XCTAssertFalse(element("library.pageIndicator").exists, "Five recipes fit on a single page")
 
-        // Create a new recipe and save it.
-        element("recipes.new").click()
+        // Create a new recipe from the Library and save it.
+        element("library.newRecipe").click()
         waitFor(element("toolbar.recipeName"))
         XCTAssertTrue(
             waitUntil { (self.element("toolbar.recipeName").value as? String) == "Untitled" },
             "New recipe should be named Untitled, got '\(String(describing: element("toolbar.recipeName").value))'"
         )
         element("toolbar.save").click()
-        element("sidebar.recipes").click()
-        waitForText("toolbar.screenTitle", equals: "My Recipes")
-        waitForText("recipes.count", equals: "6 recipes")
-        waitFor(element("recipes.row.Untitled"))
+        element("sidebar.library").click()
+        waitForText("toolbar.screenTitle", equals: "Recipe Library")
+        waitForText("library.count", equals: "6 recipes")
+        waitFor(element("library.card.Untitled"))
 
-        // Duplicate it.
-        element("recipes.duplicate.Untitled").click()
-        waitForText("recipes.count", equals: "7 recipes")
-        waitFor(element("recipes.row.Untitled (copy)"))
+        // Duplicate it from its Library card. The seventh recipe lands on page 2.
+        element("library.duplicate.Untitled").click()
+        waitForText("library.count", equals: "7 recipes")
+        waitForText("library.pageIndicator", equals: "Page 1 of 2")
+        element("library.nextPage").click()
+        waitForText("library.pageIndicator", equals: "Page 2 of 2")
+        waitFor(element("library.card.Untitled (copy)"))
 
-        // Delete the copy: confirmation sheet, then removal.
-        element("recipes.delete.Untitled (copy)").click()
+        // Delete the copy: confirmation sheet, then removal. With six recipes
+        // left everything fits on one page, so the pager disappears.
+        element("library.delete.Untitled (copy)").click()
         waitFor(element("sheet.delete.confirm"))
         waitForStaticText("Delete recipe?")
         element("sheet.delete.confirm").click()
         XCTAssertTrue(waitUntil { !self.element("sheet.delete.confirm").exists })
-        waitForText("recipes.count", equals: "6 recipes")
-        XCTAssertTrue(waitUntil { !self.element("recipes.row.Untitled (copy)").exists })
-        XCTAssertTrue(element("recipes.row.Untitled").exists)
+        waitForText("library.count", equals: "6 recipes")
+        XCTAssertTrue(waitUntil { !self.element("library.pageIndicator").exists },
+                      "The pager is hidden again when every recipe fits on one page")
+        XCTAssertTrue(waitUntil { !self.element("library.card.Untitled (copy)").exists })
+        XCTAssertTrue(element("library.card.Untitled").exists)
 
         // Search with no matches shows the empty state.
-        let search = element("recipes.search.field")
-        waitFor(search)
-        search.click()
-        search.typeText("zzz-no-such-recipe")
-        waitForText("recipes.count", equals: "0 recipes")
-        waitFor(element("recipes.empty"))
-    }
-
-    // MARK: - 7. Library search, add and duplicate prevention
-
-    func testLibrarySearchAndAddToMyRecipesPreventsDuplicates() {
-        element("sidebar.library").click()
-        waitForText("toolbar.screenTitle", equals: "Recipe Library")
-        waitFor(element("library.card.Kodachrome Skies"))
-
-        let add = element("library.add.Kodachrome Skies")
-        waitFor(add)
-        XCTAssertEqual(add.label, "Add to My Recipes")
-        add.click()
-        XCTAssertTrue(waitUntil { self.element("library.add.Kodachrome Skies").label == "Added" })
-        XCTAssertFalse(element("library.add.Kodachrome Skies").isEnabled)
-
-        // My Recipes now has the added recipe, and it cannot be added again.
-        element("sidebar.recipes").click()
-        waitForText("toolbar.screenTitle", equals: "My Recipes")
-        waitForText("recipes.count", equals: "6 recipes")
-        waitFor(element("recipes.row.Kodachrome Skies"))
-        element("sidebar.library").click()
-        waitForText("toolbar.screenTitle", equals: "Recipe Library")
-        waitFor(element("library.add.Kodachrome Skies"))
-        XCTAssertEqual(element("library.add.Kodachrome Skies").label, "Added")
-        XCTAssertFalse(element("library.add.Kodachrome Skies").isEnabled)
-
-        // Empty library search.
         let search = element("library.search.field")
         waitFor(search)
         search.click()
-        search.typeText("no-such-library-recipe")
+        search.typeText("zzz-no-such-recipe")
+        waitForText("library.count", equals: "0 recipes")
+        waitFor(element("library.empty"))
+    }
+
+    // MARK: - 7. Library search filters saved recipes
+
+    func testLibrarySearchFiltersSavedRecipes() {
+        element("sidebar.library").click()
+        waitForText("toolbar.screenTitle", equals: "Recipe Library")
+        waitFor(element("library.card.Coastal Walk"))
+        waitForText("library.count", equals: "5 recipes")
+
+        typeSearch("Coastal")
+        waitForText("library.count", equals: "1 recipe")
+        XCTAssertTrue(waitUntil { !self.element("library.card.Everyday Nostalgia").exists })
+        XCTAssertTrue(element("library.card.Coastal Walk").exists)
+
+        // Clear the query with the keyboard (select all, then delete).
+        let search = element("library.search.field")
+        search.click()
+        pressCommand("a")
+        app.typeKey(.delete, modifierFlags: [])
+        waitForText("library.count", equals: "5 recipes")
+        waitFor(element("library.card.Everyday Nostalgia"))
+
+        typeSearch("no-such-library-recipe")
+        waitForText("library.count", equals: "0 recipes")
         waitFor(element("library.empty"))
     }
 
@@ -539,23 +578,34 @@ final class FujiRecipeStudioUITests: XCTestCase {
 
     // MARK: - 13. Library thumbnails and .frecipe export panel
 
-    func testRecipeThumbnailSlotsAndExportPanel() {
-        // Every row in My Recipes has a dedicated 4:3 thumbnail slot (the
-        // placeholder is shown for recipes without a saved thumbnail).
-        element("sidebar.recipes").click()
-        waitForText("toolbar.screenTitle", equals: "My Recipes")
-        let rowThumbnail = element("recipes.thumbnail.Coastal Walk")
-        waitFor(rowThumbnail)
-        XCTAssertEqual(rowThumbnail.frame.width / rowThumbnail.frame.height, 4.0 / 3.0, accuracy: 0.08,
-                       "My Recipes thumbnails use a consistent 4:3 container")
+    /// Renames the open recipe by double-clicking its topbar title.
+    private func renameTopbarRecipe(to newName: String) {
+        let title = element("toolbar.recipeName")
+        waitFor(title)
+        title.doubleClick()
+        let field = element("toolbar.recipeNameField")
+        waitFor(field, "Double-clicking the topbar recipe name should open the rename field")
+        pressCommand("a")
+        field.typeText(newName)
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(
+            waitUntil(timeout: 3) {
+                self.element("toolbar.recipeName").exists && (self.element("toolbar.recipeName").value as? String) == newName
+            },
+            "Topbar rename should commit '\(newName)'"
+        )
+    }
 
-        // Recipe Library cards have a thumbnail slot too.
+    func testRecipeThumbnailSlotsAndExportPanel() {
+        // Every Recipe Library card has a dedicated 4:3 thumbnail slot (the
+        // placeholder is shown for recipes without a saved thumbnail).
         element("sidebar.library").click()
         waitForText("toolbar.screenTitle", equals: "Recipe Library")
-        let cardThumbnail = element("library.thumbnail.Kodachrome Skies")
+        let cardThumbnail = element("library.thumbnail.Coastal Walk")
         waitFor(cardThumbnail)
-        XCTAssertEqual(cardThumbnail.frame.width / cardThumbnail.frame.height, 4.0 / 3.0, accuracy: 0.08,
+        XCTAssertEqual(cardThumbnail.frame.width / cardThumbnail.frame.height, 4.0 / 3.0, accuracy: 0.06,
                        "Recipe Library thumbnails use a consistent 4:3 container")
+        waitFor(element("library.card.Coastal Walk"))
 
         // Back in the editor, Export opens the native save panel; cancelling
         // leaves the recipe untouched and unsaved state unchanged.
@@ -571,5 +621,199 @@ final class FujiRecipeStudioUITests: XCTestCase {
         cancel.click()
         XCTAssertTrue(waitUntil(timeout: 6) { !cancel.exists }, "Export panel should close after Cancel")
         XCTAssertFalse(element("toolbar.unsaved").exists, "Cancelling export must not modify the recipe")
+    }
+
+    // MARK: - 14. Recipe Library pagination
+
+    func testRecipeLibraryPaginationAndSearchReset() {
+        element("sidebar.library").click()
+        waitForText("toolbar.screenTitle", equals: "Recipe Library")
+        waitFor(element("library.card.Coastal Walk"))
+        XCTAssertFalse(element("library.pageIndicator").exists, "No pager is shown while every recipe fits on one page")
+        waitForText("library.count", equals: "5 recipes")
+
+        // Add two recipes (named through the topbar title) → 7 recipes → 2 pages.
+        for name in ["Page One Extra", "Page Two Extra"] {
+            element("library.newRecipe").click()
+            waitFor(element("toolbar.recipeName"))
+            renameTopbarRecipe(to: name)
+            element("toolbar.save").click()
+            element("sidebar.library").click()
+            waitForText("toolbar.screenTitle", equals: "Recipe Library")
+        }
+        waitForText("library.count", equals: "7 recipes")
+        waitForText("library.pageIndicator", equals: "Page 1 of 2")
+        waitFor(element("library.card.Page One Extra"))
+        XCTAssertFalse(element("library.card.Page Two Extra").exists, "The seventh recipe is on page 2")
+        XCTAssertFalse(element("library.previousPage").isEnabled, "Previous is disabled on the first page")
+        XCTAssertTrue(element("library.nextPage").isEnabled)
+
+        // ">" shows the next page; "<" flips back.
+        element("library.nextPage").click()
+        waitForText("library.pageIndicator", equals: "Page 2 of 2")
+        waitFor(element("library.card.Page Two Extra"))
+        XCTAssertTrue(waitUntil { !self.element("library.card.Coastal Walk").exists })
+        XCTAssertFalse(element("library.nextPage").isEnabled, "Next is disabled on the last page")
+        XCTAssertTrue(element("library.previousPage").isEnabled)
+        element("library.previousPage").click()
+        waitForText("library.pageIndicator", equals: "Page 1 of 2")
+        waitFor(element("library.card.Coastal Walk"))
+        XCTAssertFalse(element("library.card.Page Two Extra").exists)
+
+        // Changing the search while on page 2 resets to the first page.
+        element("library.nextPage").click()
+        waitForText("library.pageIndicator", equals: "Page 2 of 2")
+        typeSearch("Page Two")
+        waitForText("library.count", equals: "1 recipe")
+        waitFor(element("library.card.Page Two Extra"))
+        XCTAssertFalse(element("library.pageIndicator").exists, "A filtered single page hides the pager")
+    }
+
+    // MARK: - 15. Double-click the topbar recipe title to rename
+
+    func testDoubleClickTopbarTitleRenamesRecipe() {
+        let title = element("toolbar.recipeName")
+        waitFor(title)
+        XCTAssertEqual(title.value as? String, "Coastal Walk")
+        // Inline editing is not active until the label is double-clicked.
+        XCTAssertEqual(app.textFields.matching(identifier: "toolbar.recipeNameField").count, 0)
+
+        title.doubleClick()
+        let field = element("toolbar.recipeNameField")
+        waitFor(field, "Double-clicking the topbar recipe name should open the rename field")
+        pressCommand("a")
+        field.typeText("Sunset Walk")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(waitUntil(timeout: 3) {
+            self.element("toolbar.recipeName").exists && (self.element("toolbar.recipeName").value as? String) == "Sunset Walk"
+        }, "Return should commit the new recipe name")
+        XCTAssertFalse(element("toolbar.recipeNameField").exists)
+        XCTAssertTrue(element("toolbar.unsaved").exists, "Renaming marks the recipe as unsaved")
+
+        // Save the new name so the dirty state is clear before testing cancel.
+        element("toolbar.save").click()
+        XCTAssertTrue(waitUntil { !self.element("toolbar.unsaved").exists })
+
+        // Escape cancels a rename in progress.
+        element("toolbar.recipeName").doubleClick()
+        waitFor(field)
+        pressCommand("a")
+        field.typeText("Discarded Name")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(waitUntil(timeout: 3) { !self.element("toolbar.recipeNameField").exists })
+        XCTAssertEqual(element("toolbar.recipeName").value as? String, "Sunset Walk")
+        XCTAssertFalse(element("toolbar.unsaved").exists, "Cancelling the rename must not dirty the recipe")
+
+        // The renamed recipe is persisted and listed in the Library.
+        element("sidebar.library").click()
+        waitForText("toolbar.screenTitle", equals: "Recipe Library")
+        waitFor(element("library.card.Sunset Walk"))
+        XCTAssertTrue(waitUntil { !self.element("library.card.Coastal Walk").exists })
+
+        // Opening the renamed recipe from its Library card shows the new name.
+        element("library.open.Sunset Walk").click()
+        waitFor(element("toolbar.recipeName"))
+        XCTAssertTrue(waitUntil(timeout: 3) { (self.element("toolbar.recipeName").value as? String) == "Sunset Walk" })
+    }
+
+    // MARK: - 16. Recipe Library large image carousel
+
+    func testRecipeCarouselLargeImagesNavigationDotsAndPerCardState() {
+        app.terminate()
+        launchFreshApp(fixture: "carousel")
+
+        element("sidebar.library").click()
+        waitForText("toolbar.screenTitle", equals: "Recipe Library")
+        waitForText("library.count", equals: "5 recipes")
+
+        // 1. Recipe with no photos: 4:3 placeholder, no navigation or dots.
+        let placeholder = element("library.thumbnail.Cinema Evening")
+        waitFor(placeholder)
+        XCTAssertEqual(placeholder.frame.width / placeholder.frame.height, 4.0 / 3.0, accuracy: 0.06)
+        XCTAssertFalse(element("library.carousel.dot.1.Cinema Evening").exists, "No photos → no pagination dots")
+        XCTAssertFalse(element("library.carousel.next.Cinema Evening").exists)
+        XCTAssertFalse(element("library.carousel.previous.Cinema Evening").exists)
+
+        // 2. Recipe with one photo: large 4:3 image, no dots and no arrows.
+        let singlePhoto = element("library.thumbnail.Soft Monochrome")
+        waitFor(singlePhoto)
+        XCTAssertEqual(singlePhoto.frame.width / singlePhoto.frame.height, 4.0 / 3.0, accuracy: 0.06)
+        XCTAssertGreaterThan(singlePhoto.frame.height, 200, "The image is large and dominates the card")
+        XCTAssertFalse(element("library.carousel.dot.1.Soft Monochrome").exists, "A single photo hides the pagination dots")
+        XCTAssertFalse(element("library.carousel.next.Soft Monochrome").exists)
+        XCTAssertFalse(element("library.carousel.previous.Soft Monochrome").exists)
+
+        // 3. Three-photo recipe: the selected cover photo (sample_02) is shown first.
+        let coastalDot1 = element("library.carousel.dot.1.Coastal Walk")
+        let coastalDot2 = element("library.carousel.dot.2.Coastal Walk")
+        let coastalDot3 = element("library.carousel.dot.3.Coastal Walk")
+        waitFor(coastalDot1)
+        XCTAssertTrue(coastalDot1.isSelected, "The cover photo is the initial image")
+        XCTAssertFalse(coastalDot2.isSelected)
+        XCTAssertFalse(coastalDot3.isSelected)
+
+        // The image spans the card width and uses the 4:3 container.
+        let coastalImage = element("library.thumbnail.Coastal Walk")
+        let coastalCard = element("library.card.Coastal Walk")
+        waitFor(coastalCard)
+        XCTAssertEqual(coastalImage.frame.width / coastalImage.frame.height, 4.0 / 3.0, accuracy: 0.06)
+        XCTAssertEqual(coastalImage.frame.width, coastalCard.frame.width - 20, accuracy: 5, "The image spans the card width (minus padding)")
+        XCTAssertGreaterThan(coastalImage.frame.height, 200, "The large image dominates the card")
+        XCTAssertLessThan(coastalImage.frame.maxY, coastalCard.frame.maxY - 40, "Image controls never overlap the title and metadata below")
+
+        // 4. Right zone → next photo; wraps from the last photo back to the first.
+        clickCenter(of: element("library.carousel.next.Coastal Walk"))
+        XCTAssertTrue(waitUntil(timeout: 2) { coastalDot2.isSelected }, "Next should move to the second photo")
+        XCTAssertTrue(element("toolbar.screenTitle").exists, "Navigation zones must not open the editor or leave the Library")
+        waitForText("toolbar.screenTitle", equals: "Recipe Library")
+        clickCenter(of: element("library.carousel.next.Coastal Walk"))
+        XCTAssertTrue(waitUntil(timeout: 2) { coastalDot3.isSelected })
+        clickCenter(of: element("library.carousel.next.Coastal Walk"))
+        XCTAssertTrue(waitUntil(timeout: 2) { coastalDot1.isSelected }, "Next from the last photo wraps to the first")
+
+        // 5. Left zone → previous photo; wraps from the first photo to the last.
+        clickCenter(of: element("library.carousel.previous.Coastal Walk"))
+        XCTAssertTrue(waitUntil(timeout: 2) { coastalDot3.isSelected }, "Previous from the first photo wraps to the last")
+        clickCenter(of: element("library.carousel.previous.Coastal Walk"))
+        XCTAssertTrue(waitUntil(timeout: 2) { coastalDot2.isSelected })
+
+        // 6. Clicking a dot jumps directly to that photo without opening the recipe.
+        clickCenter(of: coastalDot1)
+        XCTAssertTrue(waitUntil(timeout: 2) { coastalDot1.isSelected })
+        clickCenter(of: coastalDot3)
+        XCTAssertTrue(waitUntil(timeout: 2) { coastalDot3.isSelected })
+        waitForText("toolbar.screenTitle", equals: "Recipe Library")
+
+        // 6b. Horizontal swipe on the image (trackpad click-drag) moves one photo:
+        // from the last photo (dot 3) swiping left wraps to the first photo.
+        let swipeImage = element("library.thumbnail.Coastal Walk")
+        swipeImage.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.45))
+            .press(forDuration: 0.05, thenDragTo: swipeImage.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.45)))
+        XCTAssertTrue(waitUntil(timeout: 2) { coastalDot1.isSelected }, "Swiping left shows the next photo, wrapping from the last to the first")
+        swipeImage.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.45))
+            .press(forDuration: 0.05, thenDragTo: swipeImage.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.45)))
+        XCTAssertTrue(waitUntil(timeout: 2) { coastalDot3.isSelected }, "Swiping right shows the previous photo, wrapping from the first to the last")
+        clickCenter(of: coastalDot1)
+        XCTAssertTrue(waitUntil(timeout: 2) { coastalDot1.isSelected })
+
+        // 7. A two-photo card keeps its own current image, independent of Coastal Walk.
+        let everyDot1 = element("library.carousel.dot.1.Everyday Nostalgia")
+        let everyDot2 = element("library.carousel.dot.2.Everyday Nostalgia")
+        waitFor(everyDot1)
+        XCTAssertTrue(everyDot1.isSelected, "Each card starts at its own cover photo")
+        XCTAssertTrue(everyDot2.exists)
+        XCTAssertFalse(element("library.carousel.dot.3.Everyday Nostalgia").exists)
+        clickCenter(of: element("library.carousel.next.Everyday Nostalgia"))
+        XCTAssertTrue(waitUntil(timeout: 2) { everyDot2.isSelected })
+        XCTAssertTrue(coastalDot1.isSelected, "Other cards keep their own image index")
+        XCTAssertFalse(coastalDot3.isSelected)
+        clickCenter(of: coastalDot3)
+        XCTAssertTrue(waitUntil(timeout: 2) { coastalDot3.isSelected })
+        XCTAssertTrue(everyDot2.isSelected, "Changing Coastal Walk does not affect Everyday Nostalgia")
+
+        // 8. Card actions still work: Open loads the recipe in the editor.
+        element("library.open.Coastal Walk").click()
+        waitFor(element("toolbar.recipeName"))
+        XCTAssertTrue(waitUntil(timeout: 3) { (self.element("toolbar.recipeName").value as? String) == "Coastal Walk" })
     }
 }

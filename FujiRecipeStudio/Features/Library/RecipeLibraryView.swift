@@ -1,18 +1,137 @@
+import AppKit
 import SwiftUI
 
+// MARK: - Pagination
+
+/// Page math for the Recipe Library grid: 3 columns × 2 rows = 6 cards per page.
+enum RecipeLibraryPagination {
+    static let columns = 3
+    static let rows = 2
+    static let pageSize = columns * rows
+
+    /// Number of pages needed for `itemCount` recipes (always at least 1).
+    static func pageCount(itemCount: Int) -> Int {
+        guard itemCount > 0 else { return 1 }
+        return (itemCount + pageSize - 1) / pageSize
+    }
+
+    /// Keeps a page index inside `0..<pageCount`.
+    static func clampedPage(_ page: Int, itemCount: Int) -> Int {
+        min(max(0, page), pageCount(itemCount: itemCount) - 1)
+    }
+
+    /// The recipes shown on `page` (at most `pageSize`, empty when there are none).
+    static func items<T>(_ items: [T], page: Int) -> [T] {
+        guard !items.isEmpty else { return [] }
+        let start = clampedPage(page, itemCount: items.count) * pageSize
+        guard start < items.count else { return [] }
+        return Array(items[start..<min(start + pageSize, items.count)])
+    }
+}
+
+// MARK: - Carousel rules
+
+/// Pure carousel rules for one Recipe Library card: which embedded sample
+/// photos are shown, in what order, and how navigation wraps around. Keeping
+/// this separate from the views makes the behaviour unit-testable.
+enum RecipeCarousel {
+    /// Photos ordered for display: the selected cover photo first (when it
+    /// exists among the photos), then the remaining photos in their stored
+    /// order. With no valid cover the first photo is shown first.
+    static func orderedPhotos(in assets: RecipeAssets, explicitCoverID: String?) -> [RecipePhotoAsset] {
+        guard !assets.photos.isEmpty else { return [] }
+        guard let coverID = assets.resolvedCoverPhotoID(explicit: explicitCoverID),
+              let cover = assets.photos.first(where: { $0.id == coverID }) else {
+            return assets.photos
+        }
+        return [cover] + assets.photos.filter { $0.id != coverID }
+    }
+
+    static func clampedIndex(_ index: Int, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        return min(max(0, index), count - 1)
+    }
+
+    /// Index after navigating to the next image; wraps from the last to the first.
+    static func nextIndex(from index: Int, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        return (clampedIndex(index, count: count) + 1) % count
+    }
+
+    /// Index after navigating to the previous image; wraps from the first to the last.
+    static func previousIndex(from index: Int, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        return (clampedIndex(index, count: count) - 1 + count) % count
+    }
+
+    /// Arrows and pagination dots are only shown for recipes with 2+ photos.
+    static func showsNavigation(photoCount: Int) -> Bool {
+        photoCount > 1
+    }
+}
+
+// MARK: - Card metrics
+
+/// Card metrics for the Recipe Library. Each card is dominated by a 4:3 image
+/// container; the image height is derived from the card width so every card in
+/// the grid has identical image dimensions.
+enum RecipeLibraryCardLayout {
+    static let cardPadding: CGFloat = 10
+    static let imageCornerRadius: CGFloat = 8
+    static let imageToInfoSpacing: CGFloat = 8
+    static let infoHeight: CGFloat = 34
+    /// Display decoding size for carousel images (about 2× the largest card width).
+    static let imageDecodePixelSize = 1024
+
+    static func cardWidth(containerWidth: CGFloat, horizontalPadding: CGFloat, gap: CGFloat) -> CGFloat {
+        let columns = CGFloat(RecipeLibraryPagination.columns)
+        return max(0, (containerWidth - horizontalPadding * 2 - gap * (columns - 1)) / columns)
+    }
+
+    /// Height of the 4:3 image container for a card `cardWidth` wide.
+    static func imageHeight(forCardWidth cardWidth: CGFloat) -> CGFloat {
+        max(0, (cardWidth - cardPadding * 2) * 3 / 4)
+    }
+
+    /// Total card height: padding + image + spacing + info block + padding.
+    static func cardHeight(forCardWidth cardWidth: CGFloat) -> CGFloat {
+        cardPadding + imageHeight(forCardWidth: cardWidth) + imageToInfoSpacing + infoHeight + cardPadding
+    }
+}
+
+// MARK: - Recipe Library
+
+/// Recipe Library: the single home of the user's saved recipes. Every card is
+/// dominated by a large 4:3 image of the recipe's sample photos. When a recipe
+/// has several photos, the card is a carousel: cover photo first, left/right
+/// click zones with hover arrows, clickable pagination dots and wrap-around
+/// navigation. The grid keeps the existing 3-column × 2-row pagination.
 struct RecipeLibraryView: View {
     @Environment(AppState.self) private var appState
     @State private var searchText = ""
     @State private var filmFilter = ""
+    @State private var pageIndex = 0
 
-    private var filteredItems: [LibraryItem] {
-        appState.library.filter { item in
+    private var filteredRecipes: [Recipe] {
+        appState.recipes.filter { recipe in
             let matchesSearch = searchText.isEmpty
-                || item.name.localizedCaseInsensitiveContains(searchText)
+                || recipe.name.localizedCaseInsensitiveContains(searchText)
             let matchesFilm = filmFilter.isEmpty
-                || item.filmSimulation.rawValue == filmFilter
+                || recipe.filmSimulation.rawValue == filmFilter
             return matchesSearch && matchesFilm
         }
+    }
+
+    private var pageCount: Int {
+        RecipeLibraryPagination.pageCount(itemCount: filteredRecipes.count)
+    }
+
+    private var currentPage: Int {
+        RecipeLibraryPagination.clampedPage(pageIndex, itemCount: filteredRecipes.count)
+    }
+
+    private var pageRecipes: [Recipe] {
+        RecipeLibraryPagination.items(filteredRecipes, page: currentPage)
     }
 
     private var filmOptions: [PopUpOption] {
@@ -28,6 +147,7 @@ struct RecipeLibraryView: View {
             title: L("library.title"),
             hint: L("library.hint"),
             compact: compact,
+            trailing: AnyView(headerActions),
             contentPadding: EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)
         ) {
             VStack(spacing: 0) {
@@ -56,6 +176,7 @@ struct RecipeLibraryView: View {
                         .font(.system(size: 11, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(Color.textSecondary)
+                        .lineLimit(1)
                         .accessibilityIdentifier("library.count")
                 }
                 .padding(.horizontal, 17)
@@ -71,22 +192,85 @@ struct RecipeLibraryView: View {
         .padding(outer)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.bgApp)
+        .onChange(of: searchText) { _, _ in
+            pageIndex = 0
+        }
+        .onChange(of: filmFilter) { _, _ in
+            pageIndex = 0
+        }
+        .onChange(of: pageCount) { _, newCount in
+            pageIndex = min(pageIndex, max(0, newCount - 1))
+        }
     }
 
     private var countText: String {
-        let count = filteredItems.count
-        return count == 1 ? L("library.count.one") : LF("library.count.other", count)
+        let count = filteredRecipes.count
+        return count == 1 ? L("recipes.count.one") : LF("recipes.count.other", count)
+    }
+
+    /// Header trailing: page controls (only when more than one page exists)
+    /// followed by the "+ New recipe" button.
+    private var headerActions: some View {
+        HStack(spacing: 10) {
+            if pageCount > 1 {
+                HStack(spacing: 4) {
+                    Button {
+                        pageIndex = max(0, currentPage - 1)
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .buttonStyle(.smallBordered)
+                    .disabled(currentPage == 0)
+                    .help(L("library.previousPage"))
+                    .accessibilityLabel(Text(L("library.previousPage")))
+                    .accessibilityIdentifier("library.previousPage")
+
+                    Text(LF("library.pageIndicator", currentPage + 1, pageCount))
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .accessibilityIdentifier("library.pageIndicator")
+
+                    Button {
+                        pageIndex = min(pageCount - 1, currentPage + 1)
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .buttonStyle(.smallBordered)
+                    .disabled(currentPage >= pageCount - 1)
+                    .help(L("library.nextPage"))
+                    .accessibilityLabel(Text(L("library.nextPage")))
+                    .accessibilityIdentifier("library.nextPage")
+                }
+            }
+
+            Button {
+                appState.requestNewRecipe()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 10, weight: .bold))
+                    Text(L("recipes.new"))
+                }
+            }
+            .buttonStyle(.appProminent)
+            .accessibilityIdentifier("library.newRecipe")
+        }
     }
 
     @ViewBuilder
     private func libraryBody(compact: Bool) -> some View {
-        let items = filteredItems
-        if items.isEmpty {
+        let recipes = pageRecipes
+        if recipes.isEmpty {
             VStack(spacing: 10) {
                 Image(systemName: "books.vertical")
                     .font(.system(size: 26, weight: .regular))
                     .foregroundStyle(Color.textTertiary)
-                Text(L("recipes.empty"))
+                Text(appState.recipes.isEmpty ? L("library.noRecipes") : L("recipes.empty"))
                     .font(.system(size: 12, weight: .regular))
                     .foregroundStyle(Color.textSecondary)
                     .accessibilityIdentifier("library.empty")
@@ -95,112 +279,107 @@ struct RecipeLibraryView: View {
         } else {
             GeometryReader { geometry in
                 let horizontal: CGFloat = 17
-                let top: CGFloat = 12
-                let bottom: CGFloat = 14
+                let top: CGFloat = 8
+                let bottom: CGFloat = 8
                 // Shared area spacing token between the cards of the grid.
                 let gap: CGFloat = appState.areaSpacing
-                let bodyHeight = max(0, geometry.size.height - top - bottom)
-                let cardHeight = max(160, (bodyHeight - gap) / 2)
+                let cardWidth = RecipeLibraryCardLayout.cardWidth(
+                    containerWidth: geometry.size.width,
+                    horizontalPadding: horizontal,
+                    gap: gap
+                )
+                let imageHeight = RecipeLibraryCardLayout.imageHeight(forCardWidth: cardWidth)
                 let columns = Array(
                     repeating: GridItem(.flexible(minimum: 0, maximum: .infinity), spacing: gap, alignment: .top),
-                    count: 3
+                    count: RecipeLibraryPagination.columns
                 )
 
-                LazyVGrid(columns: columns, alignment: .leading, spacing: gap) {
-                    ForEach(items) { item in
-                        LibraryCard(item: item, compact: compact)
-                            .frame(height: cardHeight)
+                // Cards take their natural height (large 4:3 image + info row).
+                // At the default window size both rows fit without scrolling;
+                // on shorter windows the page scrolls instead of clipping cards.
+                ScrollView(.vertical) {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: gap) {
+                        ForEach(recipes) { recipe in
+                            LibraryRecipeCard(
+                                recipe: recipe,
+                                imageHeight: imageHeight
+                            )
+                        }
                     }
+                    .padding(.horizontal, horizontal)
+                    .padding(.top, top)
+                    .padding(.bottom, bottom)
+                    .frame(width: geometry.size.width, alignment: .topLeading)
                 }
-                .padding(.horizontal, horizontal)
-                .padding(.top, top)
-                .padding(.bottom, bottom)
-                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+                .scrollIndicators(.hidden)
             }
         }
     }
 }
 
-private struct LibraryCard: View {
-    let item: LibraryItem
-    let compact: Bool
+// MARK: - Recipe card
+
+/// One saved recipe: large 4:3 image carousel on top, compact info row below
+/// (name + film/camera/date metadata on the left, Open / Duplicate / Delete on
+/// the right). Navigation state is local to each card, so every recipe keeps
+/// its own current image.
+private struct LibraryRecipeCard: View {
+    let recipe: Recipe
+    let imageHeight: CGFloat
     @Environment(AppState.self) private var appState
 
-    private var isAdded: Bool {
-        appState.hasRecipe(named: item.name)
+    @State private var imageIndex = 0
+    @State private var hoverZone: CarouselZone?
+    @State private var coverThumbnail: NSImage?
+
+    private enum CarouselZone: Equatable {
+        case previous
+        case next
     }
 
-    /// The recipe in My Recipes that this library item was added as, if any.
-    private var addedRecipe: Recipe? {
-        appState.recipe(named: item.name)
+    // MARK: Data
+
+    private var assets: RecipeAssets {
+        appState.assets(for: recipe.id)
     }
+
+    /// Embedded sample photos with the cover photo first.
+    private var photos: [RecipePhotoAsset] {
+        RecipeCarousel.orderedPhotos(in: assets, explicitCoverID: recipe.coverPhotoID)
+    }
+
+    /// Identifies the ordered photo set; any change (new/replaced photo, new
+    /// cover) resets the card to its first image.
+    private var photoSignature: String {
+        photos.map { "\($0.id):\($0.metadata.checksum)" }.joined(separator: ",")
+    }
+
+    private var currentIndex: Int {
+        RecipeCarousel.clampedIndex(imageIndex, count: photos.count)
+    }
+
+    private var thumbnailChecksum: String? {
+        assets.thumbnail?.metadata.checksum
+    }
+
+    private var metadataLine: String {
+        let date = recipe.updatedAt.formatted(.dateTime.month(.abbreviated).day().year())
+        return "\(recipe.filmSimulation.rawValue) · \(recipe.cameraModel.displayName) · \(date)"
+    }
+
+    // MARK: Body
 
     var body: some View {
+        let photos = self.photos
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 10) {
-                // Dedicated 4:3 thumbnail of the matching recipe in My Recipes;
-                // a neutral placeholder when the sample recipe has no saved
-                // thumbnail of its own.
-                thumbnail
-                    .frame(width: 84, height: 63)
+            imageArea(photos: photos, index: currentIndex)
+                .frame(height: imageHeight)
 
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(item.name)
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Color.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Text(item.filmSimulation.rawValue)
-                        .font(.system(size: 11, weight: .regular))
-                        .foregroundStyle(Color.textSecondary)
-                        .lineLimit(1)
-                        .padding(.top, 2)
-
-                    HStack(spacing: 6) {
-                        ForEach(Array(item.compatibleModels.prefix(3)), id: \.rawValue) { model in
-                            Text(model.displayName)
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(Color.textSecondary)
-                                .lineLimit(1)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                        .stroke(Color.line, lineWidth: 1)
-                                )
-                        }
-                        if item.compatibleModels.count > 3 {
-                            Text("+\(item.compatibleModels.count - 3)")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(Color.textTertiary)
-                        }
-                    }
-                    .padding(.top, compact ? 7 : 9)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            Spacer(minLength: 8)
-
-            HStack(alignment: .center, spacing: 8) {
-                Text(L("library.sampleRecipe"))
-                    .font(.system(size: 10, weight: .regular))
-                    .foregroundStyle(Color.textTertiary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                Spacer(minLength: 4)
-                Button {
-                    appState.addFromLibrary(item)
-                } label: {
-                    Text(isAdded ? L("library.added") : L("library.add"))
-                }
-                .buttonStyle(ProminentButtonStyle(compact: true))
-                .disabled(isAdded)
-                .accessibilityIdentifier("library.add.\(item.name)")
-            }
+            infoBlock
+                .padding(.top, RecipeLibraryCardLayout.imageToInfoSpacing)
         }
-        .padding(compact ? 13 : 15)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(RecipeLibraryCardLayout.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color.bgPanel)
@@ -210,19 +389,315 @@ private struct LibraryCard: View {
                 .stroke(Color.line, lineWidth: 1)
         )
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("library.card.\(item.name)")
+        .accessibilityIdentifier("library.card.\(recipe.name)")
+        // Low-resolution dedicated thumbnail shown instantly behind the cover
+        // slide while the optimized photo is decoded.
+        .task(id: "coverThumbnail|\(recipe.id.uuidString)|\(thumbnailChecksum ?? "")") {
+            guard !photos.isEmpty else {
+                coverThumbnail = nil
+                return
+            }
+            if let cached = appState.thumbnailLoader.cachedImage(recipeID: recipe.id, checksum: thumbnailChecksum) {
+                coverThumbnail = cached
+                return
+            }
+            let loaded = await appState.thumbnailLoader.image(for: recipe.id, checksum: thumbnailChecksum)
+            if !Task.isCancelled {
+                coverThumbnail = loaded
+            }
+        }
+        .onChange(of: photoSignature) { _, _ in
+            imageIndex = 0
+            hoverZone = nil
+        }
+        .onChange(of: hoverZone) { _, zone in
+            // Warm the neighbor image as soon as the pointer enters a navigation
+            // zone so the first switch feels instant.
+            guard let zone, photos.count > 1 else { return }
+            let index = currentIndex
+            let target = zone == .next
+                ? RecipeCarousel.nextIndex(from: index, count: photos.count)
+                : RecipeCarousel.previousIndex(from: index, count: photos.count)
+            prefetch(photos[target])
+        }
     }
 
+    // MARK: Image area
+
     @ViewBuilder
-    private var thumbnail: some View {
-        if let recipe = addedRecipe {
-            RecipeThumbnailView(
-                recipeID: recipe.id,
-                checksum: appState.thumbnailChecksum(for: recipe.id),
-                identifier: "library.thumbnail.\(item.name)"
+    private func imageArea(photos: [RecipePhotoAsset], index: Int) -> some View {
+        ZStack {
+            if photos.isEmpty {
+                RecipeThumbnailPlaceholder(identifier: "library.thumbnailPlaceholder.\(recipe.name)")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                let photo = photos[index]
+                LibraryCarouselSlide(
+                    photo: photo,
+                    maxPixelSize: RecipeLibraryCardLayout.imageDecodePixelSize,
+                    backdrop: index == 0 ? coverThumbnail : nil
+                )
+                .id(photo.id)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .allowsHitTesting(false)
+
+                if RecipeCarousel.showsNavigation(photoCount: photos.count) {
+                    navigationZones(photos: photos, index: index)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.wbFrame)
+        .clipShape(RoundedRectangle(cornerRadius: RecipeLibraryCardLayout.imageCornerRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: RecipeLibraryCardLayout.imageCornerRadius, style: .continuous)
+                .stroke(Color.lineSoft, lineWidth: 0.75)
+                .allowsHitTesting(false)
+        )
+        // Dots live in a bottom-aligned overlay with their intrinsic size so
+        // they never cover the left/right navigation zones above the image.
+        .overlay(alignment: .bottom) {
+            if !photos.isEmpty, RecipeCarousel.showsNavigation(photoCount: photos.count) {
+                paginationDots(photos: photos, index: index)
+                    .padding(.bottom, 8)
+            }
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(swipeGesture(count: photos.count))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("library.thumbnail.\(recipe.name)")
+    }
+
+    /// The image area is split into two large navigation zones: clicking the
+    /// left half shows the previous photo, clicking the right half the next one.
+    /// A subtle arrow fades in on the hovered side; the zones sit above the
+    /// image but below the pagination dots.
+    private func navigationZones(photos: [RecipePhotoAsset], index: Int) -> some View {
+        HStack(spacing: 0) {
+            navigationZone(.previous, count: photos.count, index: index)
+            navigationZone(.next, count: photos.count, index: index)
+        }
+    }
+
+    private func navigationZone(_ zone: CarouselZone, count: Int, index: Int) -> some View {
+        Button {
+            navigate(zone, count: count, index: index)
+        } label: {
+            // A practically transparent fill makes the whole half of the image
+            // an easy click target (no need to hit a small arrow).
+            Rectangle()
+                .fill(Color.black.opacity(0.001))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: zone == .previous ? .leading : .trailing) {
+            Image(systemName: zone == .previous ? "chevron.left" : "chevron.right")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Color.white)
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(Color.black.opacity(0.38)))
+                .overlay(Circle().stroke(Color.white.opacity(0.28), lineWidth: 0.5))
+                .padding(.horizontal, 8)
+                .opacity(hoverZone == zone ? 1 : 0)
+                .allowsHitTesting(false)
+        }
+        .onHover { hovering in
+            if hovering {
+                hoverZone = zone
+            } else if hoverZone == zone {
+                hoverZone = nil
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: hoverZone)
+        .accessibilityLabel(Text(L(zone == .previous ? "library.previousImage" : "library.nextImage")))
+        .accessibilityIdentifier(
+            zone == .previous
+                ? "library.carousel.previous.\(recipe.name)"
+                : "library.carousel.next.\(recipe.name)"
+        )
+    }
+
+    /// Clickable pagination dots near the bottom of the image. Only rendered
+    /// when the recipe has more than one photo.
+    private func paginationDots(photos: [RecipePhotoAsset], index: Int) -> some View {
+        HStack(spacing: 0) {
+            ForEach(photos.indices, id: \.self) { dotIndex in
+                let isActive = dotIndex == index
+                Button {
+                    imageIndex = dotIndex
+                } label: {
+                    Capsule(style: .continuous)
+                        .fill(isActive ? Color.white : Color.white.opacity(0.55))
+                        .frame(width: isActive ? 14 : 6, height: 6)
+                        .frame(width: 16, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(LF("editor.samplePhoto.caption", dotIndex + 1, photos.count)))
+                .accessibilityAddTraits(isActive ? [.isSelected] : [])
+                .accessibilityIdentifier("library.carousel.dot.\(dotIndex + 1).\(recipe.name)")
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 1)
+        .background(Capsule(style: .continuous).fill(Color.black.opacity(0.34)))
+        .animation(.easeOut(duration: 0.15), value: index)
+    }
+
+    /// Horizontal swipe on the image (trackpad click-drag or Magic Mouse):
+    /// swipe left → next photo, swipe right → previous photo. A plain click
+    /// stays a zone tap because taps fail once the pointer moves.
+    private func swipeGesture(count: Int) -> some Gesture {
+        DragGesture(minimumDistance: 40)
+            .onEnded { value in
+                guard count > 1 else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                guard abs(dx) > 40, abs(dx) > abs(dy) else { return }
+                let index = currentIndex
+                imageIndex = dx < 0
+                    ? RecipeCarousel.nextIndex(from: index, count: count)
+                    : RecipeCarousel.previousIndex(from: index, count: count)
+            }
+    }
+
+    private func navigate(_ zone: CarouselZone, count: Int, index: Int) {
+        guard count > 1 else { return }
+        imageIndex = zone == .next
+            ? RecipeCarousel.nextIndex(from: index, count: count)
+            : RecipeCarousel.previousIndex(from: index, count: count)
+    }
+
+    private func prefetch(_ photo: RecipePhotoAsset) {
+        guard let url = photo.embeddedImageURL else { return }
+        let version = photo.metadata.checksum
+        let maxPixelSize = RecipeLibraryCardLayout.imageDecodePixelSize
+        Task {
+            _ = await SamplePhotoThumbnailCache.shared.image(for: url, version: version, maxPixelSize: maxPixelSize)
+        }
+    }
+
+    // MARK: Info row
+
+    private var infoBlock: some View {
+        HStack(alignment: .center, spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(recipe.name)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Text(metadataLine)
+                    .font(.system(size: 10, weight: .regular))
+                    .foregroundStyle(Color.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 4) {
+                Button {
+                    appState.requestOpen(recipe)
+                } label: {
+                    Text(L("recipes.action.open"))
+                }
+                .buttonStyle(.smallBordered)
+                .accessibilityIdentifier("library.open.\(recipe.name)")
+
+                Button {
+                    appState.duplicate(recipe)
+                } label: {
+                    Text(L("recipes.action.duplicate"))
+                }
+                .buttonStyle(.smallBordered)
+                .accessibilityIdentifier("library.duplicate.\(recipe.name)")
+
+                Button {
+                    appState.requestDeleteRecipe(recipe)
+                } label: {
+                    Text(L("recipes.action.delete"))
+                }
+                .buttonStyle(.smallBordered)
+                .accessibilityIdentifier("library.delete.\(recipe.name)")
+            }
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .frame(height: RecipeLibraryCardLayout.infoHeight)
+    }
+}
+
+// MARK: - Carousel slide
+
+/// One photo of the carousel, decoded off the main thread from the optimized
+/// embedded copy at display resolution and served from the shared image cache.
+private struct LibraryCarouselSlide: View {
+    let photo: RecipePhotoAsset
+    let maxPixelSize: Int
+    /// Dedicated recipe thumbnail shown instantly behind the cover photo while
+    /// the optimized photo is being decoded.
+    let backdrop: NSImage?
+
+    @State private var image: NSImage?
+
+    private var url: URL? { photo.embeddedImageURL }
+    private var version: String { photo.metadata.checksum }
+
+    /// Synchronous cache hit lets an already-decoded photo render on the first
+    /// frame when navigating back to it.
+    private var displayedImage: NSImage? {
+        if let image { return image }
+        guard let url else { return nil }
+        return SamplePhotoThumbnailCache.shared.cachedImage(
+            for: url,
+            version: version,
+            maxPixelSize: maxPixelSize
+        )
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Color.wbFrame
+                if let displayedImage {
+                    Image(nsImage: displayedImage)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFill()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
+                } else if let backdrop {
+                    Image(nsImage: backdrop)
+                        .resizable()
+                        .interpolation(.medium)
+                        .scaledToFill()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
+                }
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .task(id: "\(photo.id)|\(version)|\(maxPixelSize)") {
+            guard let url else {
+                image = nil
+                return
+            }
+            if let cached = SamplePhotoThumbnailCache.shared.cachedImage(
+                for: url,
+                version: version,
+                maxPixelSize: maxPixelSize
+            ) {
+                image = cached
+                return
+            }
+            let loaded = await SamplePhotoThumbnailCache.shared.image(
+                for: url,
+                version: version,
+                maxPixelSize: maxPixelSize
             )
-        } else {
-            RecipeThumbnailPlaceholder(identifier: "library.thumbnail.\(item.name)")
+            if !Task.isCancelled {
+                image = loaded
+            }
         }
     }
 }

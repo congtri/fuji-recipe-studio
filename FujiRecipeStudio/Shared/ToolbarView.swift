@@ -65,20 +65,23 @@ private struct WindowDragView: NSViewRepresentable {
 
 /// Leading toolbar content: non-selectable screen title (the recipe name in
 /// the editor) followed by the "● Unsaved changes" accent label when needed.
+///
+/// In the editor, double-clicking the recipe name turns it into an inline text
+/// field: Return (or clicking away) commits the new name, Escape cancels.
 struct ToolbarTitleView: View {
     @Environment(AppState.self) private var appState
+    @State private var isRenaming = false
+    @State private var draftName = ""
+    @FocusState private var nameFieldFocused: Bool
 
     var body: some View {
         HStack(spacing: 10) {
             if appState.screen == .editor {
-                Text(appState.currentRecipe.name)
-                    .font(.screenTitle)
-                    .foregroundStyle(Color.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .accessibilityLabel(Text(L("toolbar.recipeName")))
-                    .accessibilityValue(Text(appState.currentRecipe.name))
-                    .accessibilityIdentifier("toolbar.recipeName")
+                if isRenaming {
+                    renameField
+                } else {
+                    recipeNameLabel
+                }
 
                 if appState.isDirty {
                     Text("● " + L("toolbar.unsaved"))
@@ -86,6 +89,7 @@ struct ToolbarTitleView: View {
                         .foregroundStyle(Color.accent)
                         .lineLimit(1)
                         .fixedSize()
+                        .allowsHitTesting(false)
                         .accessibilityIdentifier("toolbar.unsaved")
                 }
             } else {
@@ -94,13 +98,85 @@ struct ToolbarTitleView: View {
                     .foregroundStyle(Color.textPrimary)
                     .lineLimit(1)
                     .fixedSize()
+                    .allowsHitTesting(false)
                     .accessibilityIdentifier("toolbar.screenTitle")
             }
         }
-        // Topbar text is window chrome, not selectable content; clicks and
-        // drags on the title fall through to the window-drag background.
+        // Topbar text is window chrome, not selectable content; clicks outside
+        // the recipe name fall through to the window-drag background.
         .textSelection(.disabled)
-        .allowsHitTesting(false)
+        .onChange(of: appState.screen) { _, screen in
+            if screen != .editor { cancelRename() }
+        }
+        .onChange(of: appState.currentRecipe.id) { _, _ in
+            cancelRename()
+        }
+    }
+
+    private var recipeNameLabel: some View {
+        Text(appState.currentRecipe.name)
+            .font(.screenTitle)
+            .foregroundStyle(Color.textPrimary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) {
+                beginRename()
+            }
+            .help(L("toolbar.renameHelp"))
+            .accessibilityLabel(Text(L("toolbar.recipeName")))
+            .accessibilityValue(Text(appState.currentRecipe.name))
+            .accessibilityHint(Text(L("toolbar.renameHelp")))
+            .accessibilityIdentifier("toolbar.recipeName")
+    }
+
+    private var renameField: some View {
+        TextField("", text: $draftName)
+            .textFieldStyle(.plain)
+            .font(.screenTitle)
+            .foregroundStyle(Color.textPrimary)
+            .frame(minWidth: 140, maxWidth: 360)
+            .focused($nameFieldFocused)
+            .onSubmit {
+                commitRename()
+            }
+            .onExitCommand {
+                cancelRename()
+            }
+            .onAppear {
+                nameFieldFocused = true
+            }
+            .onChange(of: nameFieldFocused) { _, focused in
+                if !focused, isRenaming {
+                    commitRename()
+                }
+            }
+            .accessibilityLabel(Text(L("toolbar.recipeName")))
+            .accessibilityIdentifier("toolbar.recipeNameField")
+    }
+
+    private func beginRename() {
+        guard appState.screen == .editor else { return }
+        draftName = appState.currentRecipe.name
+        isRenaming = true
+    }
+
+    /// Applies the typed name through the existing rename path (undoable,
+    /// marks the recipe as unsaved). Blank names are ignored.
+    private func commitRename() {
+        guard isRenaming else { return }
+        let trimmed = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
+        isRenaming = false
+        nameFieldFocused = false
+        if !trimmed.isEmpty, trimmed != appState.currentRecipe.name {
+            appState.setRecipeName(trimmed)
+        }
+    }
+
+    private func cancelRename() {
+        guard isRenaming else { return }
+        isRenaming = false
+        nameFieldFocused = false
     }
 }
 

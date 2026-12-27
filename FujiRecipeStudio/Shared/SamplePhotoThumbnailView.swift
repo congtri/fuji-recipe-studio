@@ -48,7 +48,11 @@ struct SamplePhotoThumbnailView: View {
     }
 }
 
-/// Decoded small thumbnails keyed by file URL, image version and pixel size.
+/// Decoded image cache keyed by file URL, image version (checksum) and pixel
+/// size. Shared by the editor's sample photo strip (small 128 px thumbnails)
+/// and the Recipe Library carousel (optimized photos downsampled to 1024 px),
+/// so navigating between images or re-rendering a card never decodes the same
+/// file twice.
 @MainActor
 final class SamplePhotoThumbnailCache {
     static let shared = SamplePhotoThumbnailCache()
@@ -57,12 +61,19 @@ final class SamplePhotoThumbnailCache {
     private var inFlight: [String: Task<NSImage?, Never>] = [:]
 
     private init() {
-        cache.countLimit = 200
-        cache.totalCostLimit = 16 * 1024 * 1024
+        // Holds a screenful of ~1024 px carousel photos plus small strip thumbnails.
+        cache.countLimit = 300
+        cache.totalCostLimit = 64 * 1024 * 1024
+    }
+
+    /// Synchronous memory hit, used to render an already-decoded image on the
+    /// first frame when navigating back to it.
+    func cachedImage(for url: URL, version: String, maxPixelSize: Int) -> NSImage? {
+        cache.object(forKey: Self.key(url: url, version: version, maxPixelSize: maxPixelSize) as NSString)
     }
 
     func image(for url: URL, version: String, maxPixelSize: Int) async -> NSImage? {
-        let key = "\(url.path)|\(version)|\(maxPixelSize)"
+        let key = Self.key(url: url, version: version, maxPixelSize: maxPixelSize)
         if let cached = cache.object(forKey: key as NSString) {
             return cached
         }
@@ -84,6 +95,10 @@ final class SamplePhotoThumbnailCache {
             cache.setObject(image, forKey: key as NSString, cost: cost)
         }
         return image
+    }
+
+    private static func key(url: URL, version: String, maxPixelSize: Int) -> String {
+        "\(url.path)|\(version)|\(maxPixelSize)"
     }
 
     /// Nonisolated async function: decoding runs on the cooperative pool.

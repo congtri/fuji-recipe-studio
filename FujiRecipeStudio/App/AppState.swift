@@ -6,7 +6,7 @@ import ImageIO
 // MARK: - Screens
 
 enum AppScreen: String, CaseIterable, Identifiable, Sendable {
-    case editor, recipes, transfer, library, profiles, settings
+    case editor, transfer, library, profiles, settings
 
     var id: String { rawValue }
 
@@ -15,7 +15,6 @@ enum AppScreen: String, CaseIterable, Identifiable, Sendable {
     var symbolName: String {
         switch self {
         case .editor: return "paintpalette"
-        case .recipes: return "square.stack"
         case .transfer: return "arrow.left.arrow.right"
         case .library: return "books.vertical"
         case .profiles: return "camera.aperture"
@@ -23,7 +22,7 @@ enum AppScreen: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    static let workspace: [AppScreen] = [.editor, .recipes, .transfer, .library]
+    static let workspace: [AppScreen] = [.editor, .transfer, .library]
     static let preferences: [AppScreen] = [.profiles, .settings]
 }
 
@@ -139,7 +138,6 @@ final class AppState {
     var selectedSlotIndex: Int = 3
     var profiles: [CameraProfile] = []
     var selectedProfileID: UUID?
-    var library: [LibraryItem] = []
     var settings: AppSettings = .default
 
     // Transfer
@@ -151,7 +149,6 @@ final class AppState {
 
     // Shared UI state
     var windowSize: CGSize = CGSize(width: 1440, height: 900)
-    var selectedRecipeID: UUID?
     var unsavedPrompt: UnsavedPrompt?
     var pendingDeletion: PendingDeletion?
     var pendingOverwrite: PendingOverwrite?
@@ -229,13 +226,71 @@ final class AppState {
         self.slots = CameraSlot.normalized(store.loadSlots())
         self.profiles = CameraProfile.normalized(store.loadProfiles())
         self.selectedProfileID = self.profiles.first(where: { $0.isDefault })?.id ?? self.profiles.first?.id
-        self.library = store.loadLibrary()
         self.selectedSlotIndex = 3
+
+        #if DEBUG
+        seedUIFixtureIfNeeded()
+        #endif
 
         if autoConnect {
             startConnectionObservation()
         }
     }
+
+    #if DEBUG
+    /// UI-test-only fixture selected with `FUJI_RECIPE_STUDIO_UI_FIXTURE=carousel`.
+    /// Seeds the demo recipes with embedded sample photos so the Recipe Library
+    /// carousel can be exercised end to end:
+    ///   - recipes[0] "Coastal Walk": 3 photos, cover is sample_02
+    ///   - recipes[1] "Everyday Nostalgia": 2 photos, cover is sample_01
+    ///   - recipes[2] "Soft Monochrome": 1 photo
+    ///   - remaining recipes: no photos (placeholder)
+    private func seedUIFixtureIfNeeded() {
+        guard ProcessInfo.processInfo.environment["FUJI_RECIPE_STUDIO_UI_FIXTURE"] == "carousel",
+              !recipes.isEmpty else {
+            return
+        }
+        func imageData(_ name: String) -> Data? {
+            let url = Bundle.main.url(forResource: name, withExtension: "jpg")
+                ?? Bundle.main.url(forResource: name, withExtension: "jpg", subdirectory: "SampleImages")
+            return url.flatMap { try? Data(contentsOf: $0) }
+        }
+        let plan: [(index: Int, photos: [String], coverID: String)] = [
+            (0, ["sample_01", "sample_02", "sample_03"], "sample_02"),
+            (1, ["sample_01", "sample_02"], "sample_01"),
+            (2, ["sample_03"], "sample_03")
+        ]
+        var changed = false
+        for item in plan where recipes.indices.contains(item.index) {
+            let recipeID = recipes[item.index].id
+            if let existing = recipeAssets[recipeID], !existing.photos.isEmpty { continue }
+            var recipe = recipes[item.index]
+            var assets = RecipeAssets(recipeID: recipeID)
+            for name in item.photos {
+                guard let data = imageData(name),
+                      let added = try? packageService.addPhoto(originalData: data, originalExtension: "jpg", to: assets) else {
+                    continue
+                }
+                assets = added.assets
+            }
+            guard !assets.photos.isEmpty else { continue }
+            recipe.coverPhotoID = assets.photo(id: item.coverID) != nil ? item.coverID : assets.photos.first?.id
+            assets = (try? packageService.refreshAssetsAfterCoverChange(assets: assets, coverPhotoID: recipe.coverPhotoID)) ?? assets
+            guard let saved = try? packageService.save(recipe: recipe, assets: assets) else { continue }
+            recipes[item.index] = saved.recipe
+            recipeAssets[recipeID] = saved.assets
+            if currentRecipe.id == recipeID {
+                currentRecipe = saved.recipe
+                savedSnapshot = saved.recipe
+                savedAssetsSnapshot = saved.assets
+            }
+            changed = true
+        }
+        if changed {
+            store.saveRecipesSync(recipes)
+        }
+    }
+    #endif
 
     /// Uses the Fujifilm SDK camera transport by default. Tests and demo runs
     /// can request the in-memory stub with `FUJI_RECIPE_STUDIO_TRANSPORT=stub`.
@@ -316,12 +371,6 @@ final class AppState {
     /// Checksum of a recipe's dedicated library thumbnail, if it has one.
     func thumbnailChecksum(for recipeID: UUID) -> String? {
         recipeAssets[recipeID]?.thumbnail?.metadata.checksum
-    }
-
-    /// Recipe in My Recipes with the given name, used by the Library to show
-    /// the thumbnail of a recipe that was added to the collection.
-    func recipe(named name: String) -> Recipe? {
-        recipes.first { $0.name == name }
     }
 
     // MARK: Helpers
@@ -910,7 +959,6 @@ final class AppState {
         modelChangedSinceSave = false
         isDirty = false
         coalescer.reset()
-        selectedRecipeID = target.id
         normalizeGenerationForCurrentRecipe()
         screen = .editor
         cleanupReferenceImages()
@@ -924,7 +972,6 @@ final class AppState {
         modelChangedSinceSave = false
         isDirty = false
         coalescer.reset()
-        selectedRecipeID = nil
         screen = .editor
         cleanupReferenceImages()
     }
@@ -998,9 +1045,6 @@ final class AppState {
             isDirty = false
             coalescer.reset()
         }
-        if selectedRecipeID == recipe.id {
-            selectedRecipeID = nil
-        }
         cleanupReferenceImages()
         scheduleSaveRecipes()
     }
@@ -1018,23 +1062,6 @@ final class AppState {
 
     func cancelDeletion() {
         pendingDeletion = nil
-    }
-
-    @discardableResult
-    func addFromLibrary(_ item: LibraryItem) -> Bool {
-        guard !hasRecipe(named: item.name) else { return false }
-        let now = Date()
-        let recipe = Recipe(
-            name: item.name,
-            filmSimulation: item.filmSimulation,
-            parameters: item.parameters,
-            createdAt: now,
-            updatedAt: now,
-            cameraModel: item.primaryModel
-        )
-        recipes.append(recipe)
-        scheduleSaveRecipes()
-        return true
     }
 
     // MARK: Import / Load (toolbar Import, File > Open)
@@ -1084,8 +1111,8 @@ final class AppState {
         }
     }
 
-    /// Adds a loaded `.frecipe` package to My Recipes under a fresh recipe id,
-    /// extracts its embedded assets into managed storage and opens it.
+    /// Adds a loaded `.frecipe` package to the Recipe Library under a fresh
+    /// recipe id, extracts its embedded assets into managed storage and opens it.
     private func applyImportedPackage(_ loaded: LoadedRecipePackage) {
         let newID = UUID()
         do {

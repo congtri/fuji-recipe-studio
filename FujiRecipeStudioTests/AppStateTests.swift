@@ -234,7 +234,7 @@ final class AppStateTests: XCTestCase {
         XCTAssertEqual(state.screen, .editor)
         XCTAssertEqual(state.currentRecipe.name, "Untitled")
         XCTAssertFalse(state.isDirty)
-        XCTAssertEqual(state.recipes.count, originalCount, "An unsaved new recipe is not in My Recipes yet")
+        XCTAssertEqual(state.recipes.count, originalCount, "An unsaved new recipe is not in the recipe list yet")
 
         state.setParameter(.color, to: .color(1))
         XCTAssertTrue(state.isDirty)
@@ -331,36 +331,6 @@ final class AppStateTests: XCTestCase {
         XCTAssertEqual(dirtyCopy.parameters.color, -1)
         XCTAssertEqual(dirtyCopy.name, "Coastal Walk (copy)")
         XCTAssertEqual(state.currentRecipe.parameters.color, -1)
-    }
-
-    // MARK: - Library
-
-    func testLibraryAddPreventsDuplicatesByName() {
-        let (state, _) = makeState()
-        let originalCount = state.recipes.count
-        let item = state.library[0]
-        XCTAssertEqual(item.name, "Kodachrome Skies")
-
-        XCTAssertTrue(state.addFromLibrary(item))
-        XCTAssertEqual(state.recipes.count, originalCount + 1)
-        let added = state.recipes.last
-        XCTAssertEqual(added?.name, item.name)
-        XCTAssertEqual(added?.filmSimulation, item.filmSimulation)
-        XCTAssertEqual(added?.parameters, item.parameters)
-        XCTAssertEqual(added?.cameraModel, item.compatibleModels.first)
-        XCTAssertFalse(state.recipes.contains { $0.id == item.id }, "Added recipe gets a fresh id")
-
-        // Adding the same library item twice is refused by name.
-        XCTAssertFalse(state.addFromLibrary(item))
-        XCTAssertEqual(state.recipes.count, originalCount + 1)
-
-        // Every other library item can be added once.
-        for other in state.library.dropFirst() {
-            XCTAssertTrue(state.addFromLibrary(other))
-            XCTAssertFalse(state.addFromLibrary(other))
-        }
-        XCTAssertEqual(state.recipes.count, originalCount + state.library.count)
-        XCTAssertTrue(state.selectedProfile != nil)
     }
 
     // MARK: - Profiles
@@ -820,13 +790,12 @@ final class AppStateTests: XCTestCase {
 
     func testFlushPersistsCurrentState() {
         let (state, directory) = makeState()
-        state.addFromLibrary(state.library[0])
         state.setDefaultProfile(state.profiles[1].id)
         state.setLanguage(.vietnamese)
         state.flushPendingSaves()
 
         let store = RecipeStore(directory: directory)
-        XCTAssertEqual(store.loadRecipes().count, 6)
+        XCTAssertEqual(store.loadRecipes().count, 5)
         XCTAssertEqual(store.loadProfiles().first(where: { $0.isDefault })?.name, "X-T5 · Studio")
         XCTAssertEqual(store.loadSettings().language, .vietnamese)
         XCTAssertEqual(store.loadSlots().count, 7)

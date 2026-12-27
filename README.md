@@ -75,6 +75,13 @@ xcodebuild test \
   -derivedDataPath build/DerivedData
 ```
 
+> **Note:** If the repository lives inside `~/Documents`, `~/Desktop` or
+> `~/Downloads`, a sandboxed app built into `build/DerivedData` may trigger the
+> macOS "access files in your Documents folder" prompt when it launches, which
+> can block UI tests. Point DerivedData (and therefore the built app, unit test
+> host and UI test runner) at a location outside those folders, for example
+> `-derivedDataPath /tmp/fuji-derived-data`.
+
 ## Recipe packages (`.frecipe`)
 
 Each saved recipe is stored as a self-contained `.frecipe` ZIP package (recipe

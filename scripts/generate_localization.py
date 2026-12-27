@@ -62,6 +62,7 @@ T = {
         "Nhập công thức từ gói .frecipe hoặc tệp JSON",
     ),
     "toolbar.recipeName": ("Recipe name", "Tên công thức"),
+    "toolbar.renameHelp": ("Double-click to rename", "Nháy đúp để đổi tên"),
     "toolbar.reset": ("Reset", "Đặt lại"),
     "toolbar.resetHelp": ("Restore the values from the last save", "Khôi phục giá trị từ lần lưu gần nhất"),
     "toolbar.saveHelp": ("Save recipe (⌘S)", "Lưu công thức (⌘S)"),
@@ -72,7 +73,6 @@ T = {
 
     # Screen titles
     "screen.editor.title": ("Recipe Editor", "Trình chỉnh công thức"),
-    "screen.recipes.title": ("My Recipes", "Công thức của tôi"),
     "screen.transfer.title": ("Camera Transfer", "Chuyển sang máy ảnh"),
     "screen.library.title": ("Recipe Library", "Thư viện công thức"),
     "screen.profiles.title": ("Camera Profiles", "Hồ sơ máy ảnh"),
@@ -232,23 +232,16 @@ T = {
     "recipe.copySuffix": (" (copy)", " (bản sao)"),
     "recipe.importedSuffix": (" (imported)", " (đã nhập)"),
 
-    # My Recipes
+    # Recipes (Recipe Library cards and shared recipe actions)
     "recipes.action.delete": ("Delete", "Xóa"),
     "recipes.action.duplicate": ("Duplicate", "Nhân bản"),
     "recipes.action.open": ("Open", "Mở"),
     "recipes.allFilmSimulations": ("All film simulations", "Tất cả mô phỏng phim"),
-    "recipes.col.camera": ("CAMERA", "MÁY ẢNH"),
-    "recipes.col.film": ("FILM SIMULATION", "MÔ PHỎNG PHIM"),
-    "recipes.col.name": ("NAME", "TÊN"),
-    "recipes.col.updated": ("UPDATED", "CẬP NHẬT"),
     "recipes.count.one": ("1 recipe", "1 công thức"),
     "recipes.count.other": ("%ld recipes", "%ld công thức"),
     "recipes.empty": ("No recipes match.", "Không có công thức nào phù hợp."),
     "recipes.filterLabel": ("Filter by film simulation", "Lọc theo mô phỏng phim"),
-    "recipes.hint": ("All your recipes", "Tất cả công thức của bạn"),
     "recipes.new": ("New recipe", "Công thức mới"),
-    "recipes.searchPlaceholder": ("Search recipes", "Tìm công thức"),
-    "recipes.title": ("My Recipes", "Công thức của tôi"),
 
     # Camera Transfer
     "transfer.allSupported": (
@@ -302,15 +295,16 @@ T = {
     ),
 
     # Recipe Library
-    "library.add": ("Add to My Recipes", "Thêm vào Công thức của tôi"),
-    "library.added": ("Added", "Đã thêm"),
-    "library.count.one": ("1 sample recipe", "1 công thức mẫu"),
-    "library.count.other": ("%ld sample recipes", "%ld công thức mẫu"),
-    "library.hint": (
-        "Sample recipes you can add to your collection",
-        "Các công thức mẫu bạn có thể thêm vào bộ sưu tập",
+    "library.hint": ("All your saved recipes", "Tất cả công thức đã lưu của bạn"),
+    "library.nextImage": ("Next photo", "Ảnh tiếp theo"),
+    "library.nextPage": ("Next page", "Trang sau"),
+    "library.noRecipes": (
+        "No recipes yet. Create one to get started.",
+        "Chưa có công thức nào. Hãy tạo công thức đầu tiên.",
     ),
-    "library.sampleRecipe": ("Sample recipe", "Công thức mẫu"),
+    "library.pageIndicator": ("Page %ld of %ld", "Trang %ld / %ld"),
+    "library.previousImage": ("Previous photo", "Ảnh trước"),
+    "library.previousPage": ("Previous page", "Trang trước"),
     "library.searchPlaceholder": ("Search the library", "Tìm trong thư viện"),
     "library.title": ("Recipe Library", "Thư viện công thức"),
 
@@ -390,8 +384,8 @@ T = {
     "sheet.overwrite.confirm": ("Overwrite", "Ghi đè"),
     "sheet.deleteRecipe.title": ("Delete recipe?", "Xóa công thức?"),
     "sheet.deleteRecipe.message": (
-        "“%@” will be removed from My Recipes. This cannot be undone.",
-        "“%@” sẽ bị xóa khỏi Công thức của tôi. Không thể hoàn tác.",
+        "“%@” will be removed from the Recipe Library. This cannot be undone.",
+        "“%@” sẽ bị xóa khỏi Thư viện công thức. Không thể hoàn tác.",
     ),
     "sheet.deleteProfile.title": ("Delete profile?", "Xóa hồ sơ?"),
     "sheet.deleteProfile.message": (
@@ -441,7 +435,6 @@ T = {
     "menu.redo": ("Redo", "Làm lại"),
     "menu.resetRecipe": ("Reset Recipe", "Đặt lại công thức"),
     "menu.showEditor": ("Show Recipe Editor", "Mở Trình chỉnh công thức"),
-    "menu.myRecipes": ("My Recipes", "Công thức của tôi"),
     "menu.cameraTransfer": ("Camera Transfer", "Chuyển sang máy ảnh"),
     "menu.recipeLibrary": ("Recipe Library", "Thư viện công thức"),
     "menu.cameraProfiles": ("Camera Profiles", "Hồ sơ máy ảnh"),
