@@ -536,4 +536,40 @@ final class FujiRecipeStudioUITests: XCTestCase {
         }
         XCTAssertTrue(appears, "Hovering Highlight should show its explanation tooltip")
     }
+
+    // MARK: - 13. Library thumbnails and .frecipe export panel
+
+    func testRecipeThumbnailSlotsAndExportPanel() {
+        // Every row in My Recipes has a dedicated 4:3 thumbnail slot (the
+        // placeholder is shown for recipes without a saved thumbnail).
+        element("sidebar.recipes").click()
+        waitForText("toolbar.screenTitle", equals: "My Recipes")
+        let rowThumbnail = element("recipes.thumbnail.Coastal Walk")
+        waitFor(rowThumbnail)
+        XCTAssertEqual(rowThumbnail.frame.width / rowThumbnail.frame.height, 4.0 / 3.0, accuracy: 0.08,
+                       "My Recipes thumbnails use a consistent 4:3 container")
+
+        // Recipe Library cards have a thumbnail slot too.
+        element("sidebar.library").click()
+        waitForText("toolbar.screenTitle", equals: "Recipe Library")
+        let cardThumbnail = element("library.thumbnail.Kodachrome Skies")
+        waitFor(cardThumbnail)
+        XCTAssertEqual(cardThumbnail.frame.width / cardThumbnail.frame.height, 4.0 / 3.0, accuracy: 0.08,
+                       "Recipe Library thumbnails use a consistent 4:3 container")
+
+        // Back in the editor, Export opens the native save panel; cancelling
+        // leaves the recipe untouched and unsaved state unchanged.
+        element("sidebar.editor").click()
+        waitFor(element("toolbar.recipeName"))
+        XCTAssertFalse(element("toolbar.unsaved").exists)
+
+        let export = element("toolbar.export")
+        waitFor(export)
+        export.click()
+        let cancel = app.sheets.buttons["Cancel"].firstMatch
+        waitFor(cancel, timeout: 8, "Export panel Cancel button")
+        cancel.click()
+        XCTAssertTrue(waitUntil(timeout: 6) { !cancel.exists }, "Export panel should close after Cancel")
+        XCTAssertFalse(element("toolbar.unsaved").exists, "Cancelling export must not modify the recipe")
+    }
 }

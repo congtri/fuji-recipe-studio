@@ -110,11 +110,12 @@ private struct RecipeTable: View {
         GeometryReader { geometry in
             let horizontal: CGFloat = 17
             let spacing: CGFloat = 10
+            let thumbnailWidth: CGFloat = 56
             let actionsWidth: CGFloat = 204
             let updatedWidth: CGFloat = 108
             let cameraWidth: CGFloat = 78
             let contentWidth = max(0, geometry.size.width - horizontal * 2)
-            let remaining = max(0, contentWidth - actionsWidth - updatedWidth - cameraWidth - spacing * 4)
+            let remaining = max(0, contentWidth - thumbnailWidth - actionsWidth - updatedWidth - cameraWidth - spacing * 5)
             let filmWidth = max(110, remaining * 0.46)
             let nameWidth = max(90, remaining - filmWidth)
 
@@ -122,6 +123,7 @@ private struct RecipeTable: View {
                 header(
                     horizontal: horizontal,
                     spacing: spacing,
+                    thumbnailWidth: thumbnailWidth,
                     nameWidth: nameWidth,
                     filmWidth: filmWidth,
                     cameraWidth: cameraWidth,
@@ -151,6 +153,7 @@ private struct RecipeTable: View {
                                     recipe,
                                     horizontal: horizontal,
                                     spacing: spacing,
+                                    thumbnailWidth: thumbnailWidth,
                                     nameWidth: nameWidth,
                                     filmWidth: filmWidth,
                                     cameraWidth: cameraWidth,
@@ -183,6 +186,7 @@ private struct RecipeTable: View {
     private func header(
         horizontal: CGFloat,
         spacing: CGFloat,
+        thumbnailWidth: CGFloat,
         nameWidth: CGFloat,
         filmWidth: CGFloat,
         cameraWidth: CGFloat,
@@ -190,6 +194,7 @@ private struct RecipeTable: View {
         actionsWidth: CGFloat
     ) -> some View {
         HStack(spacing: spacing) {
+            Color.clear.frame(width: thumbnailWidth, height: 1)
             headerCell(L("recipes.col.name"), width: nameWidth)
             headerCell(L("recipes.col.film"), width: filmWidth)
             headerCell(L("recipes.col.camera"), width: cameraWidth)
@@ -213,6 +218,7 @@ private struct RecipeTable: View {
         _ recipe: Recipe,
         horizontal: CGFloat,
         spacing: CGFloat,
+        thumbnailWidth: CGFloat,
         nameWidth: CGFloat,
         filmWidth: CGFloat,
         cameraWidth: CGFloat,
@@ -221,6 +227,15 @@ private struct RecipeTable: View {
     ) -> some View {
         let isSelected = selectedID == recipe.id
         return HStack(spacing: spacing) {
+            // Dedicated 4:3 library thumbnail (async, cached, never the
+            // full-resolution sample photo); placeholder when unavailable.
+            RecipeThumbnailView(
+                recipeID: recipe.id,
+                checksum: appState.thumbnailChecksum(for: recipe.id),
+                identifier: "recipes.thumbnail.\(recipe.name)",
+                cornerRadius: 6
+            )
+            .frame(width: thumbnailWidth, height: thumbnailWidth * 3 / 4)
             Text(recipe.name)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Color.textPrimary)

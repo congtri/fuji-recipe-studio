@@ -426,6 +426,142 @@
         }
       }
     },
+    "editor.samplePhoto.add": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add photo"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm ảnh"
+          }
+        }
+      }
+    },
+    "editor.samplePhoto.caption": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo %ld of %ld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh %ld / %ld"
+          }
+        }
+      }
+    },
+    "editor.samplePhoto.captionWithCover": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo %ld of %ld · Cover"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh %ld / %ld · Ảnh bìa"
+          }
+        }
+      }
+    },
+    "editor.samplePhoto.coverBadge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh bìa"
+          }
+        }
+      }
+    },
+    "editor.samplePhoto.coverLabel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover photo"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh bìa"
+          }
+        }
+      }
+    },
+    "editor.samplePhoto.maxReached": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A recipe can include up to %ld sample photos."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một công thức có thể có tối đa %ld ảnh mẫu."
+          }
+        }
+      }
+    },
+    "editor.samplePhoto.selectedLabel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample photo %ld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh mẫu %ld"
+          }
+        }
+      }
+    },
+    "editor.samplePhoto.setCover": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set as cover"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đặt làm ảnh bìa"
+          }
+        }
+      }
+    },
     "editor.settings.hint": {
       "extractionState": "manual",
       "localizations": {
@@ -868,6 +1004,23 @@
         }
       }
     },
+    "menu.exportPackage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Recipe Package…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xuất gói công thức…"
+          }
+        }
+      }
+    },
     "menu.fujifilmDocs": {
       "extractionState": "manual",
       "localizations": {
@@ -1085,6 +1238,550 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ghi vào khe đã chọn"
+          }
+        }
+      }
+    },
+    "package.error.archiveTooLarge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recipe package is too large to open safely."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gói công thức quá lớn để mở an toàn."
+          }
+        }
+      }
+    },
+    "package.error.imageProcessing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The image could not be processed."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể xử lý ảnh."
+          }
+        }
+      }
+    },
+    "package.error.invalidArchive": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recipe package is damaged or is not a valid .frecipe archive."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gói công thức bị hỏng hoặc không phải là tệp .frecipe hợp lệ."
+          }
+        }
+      }
+    },
+    "package.error.invalidManifest": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recipe package manifest is invalid."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phần mô tả (manifest) của gói công thức không hợp lệ."
+          }
+        }
+      }
+    },
+    "package.error.invalidPhotoID": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sample photo identifier is invalid."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mã ảnh mẫu không hợp lệ."
+          }
+        }
+      }
+    },
+    "package.error.invalidRecipe": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recipe package does not contain a valid recipe."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gói công thức không chứa công thức hợp lệ."
+          }
+        }
+      }
+    },
+    "package.error.missingAsset": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A recipe file could not be written. Check available disk space and try again."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể ghi tệp công thức. Hãy kiểm tra dung lượng đĩa và thử lại."
+          }
+        }
+      }
+    },
+    "package.error.notAPackage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected file is not a Fuji Recipe Studio recipe package."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp đã chọn không phải là gói công thức của Fuji Recipe Studio."
+          }
+        }
+      }
+    },
+    "package.error.photoLimit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A recipe can include up to %ld sample photos."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một công thức có thể có tối đa %ld ảnh mẫu."
+          }
+        }
+      }
+    },
+    "package.error.photoNotFound": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sample photo could not be found."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không tìm thấy ảnh mẫu."
+          }
+        }
+      }
+    },
+    "package.error.recipeMismatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recipe package manifest does not match the recipe inside it."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manifest của gói công thức không khớp với công thức bên trong."
+          }
+        }
+      }
+    },
+    "package.error.save": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recipe package could not be saved. The existing recipe was not changed."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể lưu gói công thức. Công thức hiện có không bị thay đổi."
+          }
+        }
+      }
+    },
+    "package.error.thumbnail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recipe thumbnail could not be generated."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể tạo ảnh thu nhỏ cho công thức."
+          }
+        }
+      }
+    },
+    "package.error.tooManyEntries": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recipe package contains too many files."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gói công thức chứa quá nhiều tệp."
+          }
+        }
+      }
+    },
+    "package.error.unsafeEntryPath": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recipe package contains an unsafe file path."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gói công thức chứa đường dẫn tệp không an toàn."
+          }
+        }
+      }
+    },
+    "package.error.unsuitedImage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected file could not be read as an image."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể đọc tệp đã chọn dưới dạng ảnh."
+          }
+        }
+      }
+    },
+    "package.error.unsupportedCompression": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recipe package uses an unsupported compression method."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gói công thức sử dụng phương thức nén không được hỗ trợ."
+          }
+        }
+      }
+    },
+    "package.error.unsupportedImageFormat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected image format is not supported. Use a JPEG, HEIC, or PNG image."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Định dạng ảnh đã chọn không được hỗ trợ. Hãy dùng ảnh JPEG, HEIC hoặc PNG."
+          }
+        }
+      }
+    },
+    "package.error.unsupportedSchema": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipe package uses an unsupported format version (%ld)."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gói công thức này dùng phiên bản định dạng chưa được hỗ trợ (%ld)."
+          }
+        }
+      }
+    },
+    "package.error.validation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The generated recipe package failed validation."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gói công thức vừa tạo không vượt qua kiểm tra."
+          }
+        }
+      }
+    },
+    "package.notice.exceedsTarget": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was saved as a %@ package, which is above the 1 MB target. Image quality was preserved."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” đã được lưu thành gói %@, vượt mục tiêu 1 MB. Chất lượng ảnh được giữ nguyên."
+          }
+        }
+      }
+    },
+    "package.notice.loadedWithWarningsTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recipe loaded with warnings"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã tải công thức với cảnh báo"
+          }
+        }
+      }
+    },
+    "package.notice.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recipe package saved"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã lưu gói công thức"
+          }
+        }
+      }
+    },
+    "package.saveFailedTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save failed"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu thất bại"
+          }
+        }
+      }
+    },
+    "package.warning.corruptedPhoto": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample photo %@ is damaged and was skipped."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh mẫu %@ bị hỏng và đã được bỏ qua."
+          }
+        }
+      }
+    },
+    "package.warning.corruptedThumbnail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The thumbnail is damaged."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh thu nhỏ bị hỏng."
+          }
+        }
+      }
+    },
+    "package.warning.exceedsTarget": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The package is larger than the 1 MB target; image quality was preserved."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gói lớn hơn mục tiêu 1 MB; chất lượng ảnh được giữ nguyên."
+          }
+        }
+      }
+    },
+    "package.warning.missingPhoto": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample photo %@ is missing from the package and was skipped."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh mẫu %@ bị thiếu trong gói và đã được bỏ qua."
+          }
+        }
+      }
+    },
+    "package.warning.missingThumbnail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The thumbnail is missing."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh thu nhỏ bị thiếu."
+          }
+        }
+      }
+    },
+    "package.warning.thumbnailRegenerated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The thumbnail was regenerated from the cover photo."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh thu nhỏ đã được tạo lại từ ảnh bìa."
+          }
+        }
+      }
+    },
+    "package.warning.thumbnailUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No valid cover photo is available; the default placeholder is shown."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có ảnh bìa hợp lệ; hiển thị ảnh giữ chỗ mặc định."
+          }
+        }
+      }
+    },
+    "package.warning.unsupportedPhoto": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample photo %@ uses an unsupported format and was skipped."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh mẫu %@ dùng định dạng không được hỗ trợ và đã được bỏ qua."
           }
         }
       }
@@ -1446,6 +2143,57 @@
         }
       }
     },
+    "preview.addPhotoFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected file could not be used as a photo. Use a JPEG, HEIC, or PNG image."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể dùng tệp đã chọn làm ảnh. Hãy dùng ảnh JPEG, HEIC hoặc PNG."
+          }
+        }
+      }
+    },
+    "preview.addPhotoPickerPrompt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm"
+          }
+        }
+      }
+    },
+    "preview.addPhotoPickerTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add sample photo"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm ảnh mẫu"
+          }
+        }
+      }
+    },
     "preview.liveCustomCaption": {
       "extractionState": "manual",
       "localizations": {
@@ -1629,6 +2377,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "ẢNH THAM CHIẾU"
+          }
+        }
+      }
+    },
+    "preview.replacePhotoPickerTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace sample photo"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thay ảnh mẫu"
           }
         }
       }
@@ -2292,6 +3057,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tìm công thức"
+          }
+        }
+      }
+    },
+    "recipes.thumbnail.label": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recipe thumbnail"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh thu nhỏ công thức"
+          }
+        }
+      }
+    },
+    "recipes.thumbnail.placeholder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recipe thumbnail"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa có ảnh thu nhỏ"
           }
         }
       }
@@ -3027,6 +3826,40 @@
         }
       }
     },
+    "toolbar.export": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xuất tệp"
+          }
+        }
+      }
+    },
+    "toolbar.exportHelp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a portable .frecipe package"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu gói .frecipe có thể mang đi"
+          }
+        }
+      }
+    },
     "toolbar.import": {
       "extractionState": "manual",
       "localizations": {
@@ -3050,13 +3883,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import a recipe from a JSON file"
+            "value": "Import a recipe from a .frecipe package or JSON file"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nhập công thức từ tệp JSON"
+            "value": "Nhập công thức từ gói .frecipe hoặc tệp JSON"
           }
         }
       }

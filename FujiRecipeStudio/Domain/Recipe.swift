@@ -26,6 +26,11 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
     var referenceImageID: UUID?
     /// Whether the preview image is a live rendering or a final reference.
     var previewMode: PreviewMode
+    /// Identifier of the sample photo selected as the recipe's cover, stored as
+    /// `cover_photo_id`. When it is `nil` or does not reference an existing
+    /// sample photo, the first available sample photo is used. It stays `nil`
+    /// for recipes without sample photos.
+    var coverPhotoID: String?
 
     init(
         id: UUID = UUID(),
@@ -36,7 +41,8 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         updatedAt: Date = Date(),
         cameraModel: CameraModel = .xt4,
         referenceImageID: UUID? = nil,
-        previewMode: PreviewMode = .live
+        previewMode: PreviewMode = .live,
+        coverPhotoID: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -47,10 +53,17 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         self.cameraModel = cameraModel
         self.referenceImageID = referenceImageID
         self.previewMode = previewMode
+        self.coverPhotoID = coverPhotoID
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, filmSimulation, parameters, createdAt, updatedAt, cameraModel, referenceImageID, previewMode
+        case coverPhotoID = "cover_photo_id"
+    }
+
+    /// Older builds may have used the camelCase key; accept both when reading.
+    private enum AlternateCodingKeys: String, CodingKey {
+        case coverPhotoID
     }
 
     init(from decoder: Decoder) throws {
@@ -67,6 +80,32 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         cameraModel = (try? c.decode(CameraModel.self, forKey: .cameraModel)) ?? .xt4
         referenceImageID = try? c.decode(UUID.self, forKey: .referenceImageID)
         previewMode = (try? c.decode(PreviewMode.self, forKey: .previewMode)) ?? .live
+        // Missing `cover_photo_id` (legacy recipes) decodes to nil, which the
+        // package layer resolves to the first available sample photo.
+        let alternate = try? decoder.container(keyedBy: AlternateCodingKeys.self)
+        if let value = try? c.decodeIfPresent(String.self, forKey: .coverPhotoID), !value.isEmpty {
+            coverPhotoID = value
+        } else if let legacy = try? alternate?.decodeIfPresent(String.self, forKey: .coverPhotoID), !legacy.isEmpty {
+            coverPhotoID = legacy
+        } else {
+            coverPhotoID = nil
+        }
+    }
+
+    /// Encodes `cover_photo_id` explicitly, including `null` when the recipe
+    /// has no sample photos, as documented for the package `recipe.json`.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(filmSimulation, forKey: .filmSimulation)
+        try c.encode(parameters, forKey: .parameters)
+        try c.encode(createdAt, forKey: .createdAt)
+        try c.encode(updatedAt, forKey: .updatedAt)
+        try c.encode(cameraModel, forKey: .cameraModel)
+        try c.encodeIfPresent(referenceImageID, forKey: .referenceImageID)
+        try c.encode(previewMode, forKey: .previewMode)
+        try c.encode(coverPhotoID, forKey: .coverPhotoID)
     }
 
     func value(for key: ParameterKey) -> ParameterValue {

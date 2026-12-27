@@ -49,7 +49,8 @@ struct RootView: View {
         }
         .fileImporter(
             isPresented: $state.isImportPickerPresented,
-            allowedContentTypes: [.json],
+            // `.frecipe` packages, `.zip` archives and legacy recipe JSON files.
+            allowedContentTypes: [.json, .zip, .data],
             allowsMultipleSelection: false
         ) { result in
             handleImport(result)
@@ -68,6 +69,36 @@ struct RootView: View {
             }
         } message: {
             Text(appState.importErrorMessage ?? "")
+        }
+        .alert(
+            appState.packageNotice?.title ?? "",
+            isPresented: Binding(
+                get: { appState.packageNotice != nil },
+                set: { presented in
+                    if !presented { appState.packageNotice = nil }
+                }
+            )
+        ) {
+            Button(L("common.ok"), role: .cancel) {
+                appState.packageNotice = nil
+            }
+        } message: {
+            Text(appState.packageNotice?.message ?? "")
+        }
+        .alert(
+            L("package.saveFailedTitle"),
+            isPresented: Binding(
+                get: { appState.packageErrorMessage != nil },
+                set: { presented in
+                    if !presented { appState.packageErrorMessage = nil }
+                }
+            )
+        ) {
+            Button(L("common.ok"), role: .cancel) {
+                appState.packageErrorMessage = nil
+            }
+        } message: {
+            Text(appState.packageErrorMessage ?? "")
         }
         .onChange(of: appState.screen) { _, _ in
             appState.hideAllTooltips()

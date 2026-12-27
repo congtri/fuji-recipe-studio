@@ -80,6 +80,14 @@ struct PendingOverwrite: Identifiable, Sendable {
     let existingName: String
 }
 
+/// A user-facing notice (for example a package size warning or a package that
+/// loaded with skipped assets).
+struct PackageNotice: Identifiable, Equatable, Sendable {
+    let id = UUID()
+    let title: String
+    let message: String
+}
+
 /// Coalesces consecutive parameter edits to the same key within a time window
 /// into one undo step.
 struct UndoCoalescer: Equatable, Sendable {
@@ -150,16 +158,30 @@ final class AppState {
     var importErrorMessage: String?
     var isImportPickerPresented: Bool = false
     var tooltip: TooltipState?
+    /// Error shown by the photo picker flows in the editor.
+    var photoErrorMessage: String?
+    /// Error shown when saving/loading a `.frecipe` package fails.
+    var packageErrorMessage: String?
+    /// Non-fatal package notice (size above target, skipped items on load).
+    var packageNotice: PackageNotice?
+
+    // Embedded sample photos and library thumbnails
+    /// Working assets (sample photos, thumbnail, last manifest) per recipe.
+    var recipeAssets: [UUID: RecipeAssets] = [:]
 
     // Services & undo
     @ObservationIgnored let store: RecipeStore
     @ObservationIgnored let settingsStore: SettingsStore
     @ObservationIgnored let transport: any CameraTransport
     @ObservationIgnored let clock: @Sendable () -> TimeInterval
+    @ObservationIgnored let packageService: RecipePackageService
+    @ObservationIgnored let thumbnailLoader: RecipeThumbnailLoader
     @ObservationIgnored var undoManager: UndoManager?
     @ObservationIgnored private var coalescer = UndoCoalescer()
     @ObservationIgnored private var connectionTask: Task<Void, Never>?
     @ObservationIgnored private var saveTasks: [String: Task<Void, Never>] = [:]
+    /// Assets matching `savedSnapshot`, restored by `revert()`.
+    @ObservationIgnored private var savedAssetsSnapshot: RecipeAssets
 
     // MARK: Init
 
@@ -167,12 +189,19 @@ final class AppState {
         store: RecipeStore = RecipeStore(),
         transport: (any CameraTransport)? = nil,
         autoConnect: Bool = true,
-        clock: @escaping @Sendable () -> TimeInterval = { CFAbsoluteTimeGetCurrent() }
+        clock: @escaping @Sendable () -> TimeInterval = { CFAbsoluteTimeGetCurrent() },
+        packageService: RecipePackageService? = nil
     ) {
         self.store = store
         self.settingsStore = SettingsStore(store: store)
         self.transport = transport ?? Self.defaultTransport()
         self.clock = clock
+        let service = packageService ?? RecipePackageService(rootDirectory: store.directory)
+        self.packageService = service
+        self.thumbnailLoader = RecipeThumbnailLoader(
+            cache: RecipeThumbnailCache(directory: service.thumbnailCacheDirectory),
+            service: service
+        )
 
         let loadedSettings = self.settingsStore.load()
         self.settings = loadedSettings
@@ -184,13 +213,17 @@ final class AppState {
 
         let loadedRecipes = store.loadRecipes()
         self.recipes = loadedRecipes
+        let catalog = service.loadAssetsCatalog()
+        self.recipeAssets = catalog
         if let first = loadedRecipes.first {
             self.currentRecipe = first
             self.savedSnapshot = first
+            self.savedAssetsSnapshot = catalog[first.id] ?? RecipeAssets(recipeID: first.id)
         } else {
             let fresh = Recipe(name: L("recipe.untitled"), cameraModel: generation.representativeModel)
             self.currentRecipe = fresh
             self.savedSnapshot = fresh
+            self.savedAssetsSnapshot = RecipeAssets(recipeID: fresh.id)
         }
 
         self.slots = CameraSlot.normalized(store.loadSlots())
@@ -266,6 +299,29 @@ final class AppState {
     /// Local file URL of the current recipe's reference image, when set.
     var currentReferenceImageURL: URL? {
         currentRecipe.referenceImageID.flatMap { store.referenceImageURL(for: $0) }
+    }
+
+    // MARK: Embedded assets
+
+    /// Working assets of a recipe (empty for recipes saved before sample
+    /// photos existed).
+    func assets(for recipeID: UUID) -> RecipeAssets {
+        recipeAssets[recipeID] ?? RecipeAssets(recipeID: recipeID)
+    }
+
+    var currentRecipeAssets: RecipeAssets {
+        assets(for: currentRecipe.id)
+    }
+
+    /// Checksum of a recipe's dedicated library thumbnail, if it has one.
+    func thumbnailChecksum(for recipeID: UUID) -> String? {
+        recipeAssets[recipeID]?.thumbnail?.metadata.checksum
+    }
+
+    /// Recipe in My Recipes with the given name, used by the Library to show
+    /// the thumbnail of a recipe that was added to the collection.
+    func recipe(named name: String) -> Recipe? {
+        recipes.first { $0.name == name }
     }
 
     // MARK: Helpers
@@ -484,24 +540,305 @@ final class AppState {
         store.deleteUnreferencedReferenceImages(keeping: keep)
     }
 
+    // MARK: Sample photos (embedded in the .frecipe package)
+
+    private struct PhotoImportPayload: Sendable {
+        let data: Data
+        let fileExtension: String
+    }
+
+    /// Reads the bytes of a user-selected image file. The original file is
+    /// only read, never modified or moved.
+    private nonisolated static func readPhotoPayload(from url: URL) -> PhotoImportPayload? {
+        let didStart = url.startAccessingSecurityScopedResource()
+        defer { if didStart { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
+        return PhotoImportPayload(data: data, fileExtension: url.pathExtension)
+    }
+
+    /// Imports a user-selected JPEG, HEIC or PNG as a new embedded sample
+    /// photo. Compression and resizing run on a background task; only the new
+    /// photo goes through the pipeline. The first photo automatically becomes
+    /// the cover photo.
+    @discardableResult
+    func addSamplePhoto(from url: URL) async -> Bool {
+        let currentAssets = currentRecipeAssets
+        guard currentAssets.photos.count < RecipePackageConstants.maxPhotoCount else {
+            photoErrorMessage = LF("editor.samplePhoto.maxReached", RecipePackageConstants.maxPhotoCount)
+            return false
+        }
+        guard let payload = Self.readPhotoPayload(from: url) else {
+            photoErrorMessage = L("preview.addPhotoFailed")
+            return false
+        }
+        let recipeID = currentRecipe.id
+        let service = packageService
+        let outcome: Result<(assets: RecipeAssets, photo: RecipePhotoAsset), RecipePackageError> =
+            await Task.detached(priority: .userInitiated) {
+                do {
+                    return .success(try service.addPhoto(
+                        originalData: payload.data,
+                        originalExtension: payload.fileExtension,
+                        to: currentAssets
+                    ))
+                } catch let error as RecipePackageError {
+                    return .failure(error)
+                } catch {
+                    return .failure(.imageProcessingFailed)
+                }
+            }.value
+        guard recipeID == currentRecipe.id else { return false }
+        switch outcome {
+        case .success(let added):
+            commitPhotoImport(added.assets, newPhotoID: added.photo.id)
+            await refreshThumbnail(for: recipeID)
+            return true
+        case .failure(let error):
+            photoErrorMessage = Self.message(for: error)
+            return false
+        }
+    }
+
+    /// Replaces the original of an existing sample photo. The photo keeps its
+    /// id, position and cover status; only this photo is compressed again and
+    /// the thumbnail is regenerated if it is the cover photo.
+    @discardableResult
+    func replaceSamplePhoto(id: String, from url: URL) async -> Bool {
+        guard currentRecipeAssets.photo(id: id) != nil else { return false }
+        guard let payload = Self.readPhotoPayload(from: url) else {
+            photoErrorMessage = L("preview.addPhotoFailed")
+            return false
+        }
+        let recipeID = currentRecipe.id
+        let currentAssets = currentRecipeAssets
+        let service = packageService
+        let outcome: Result<(assets: RecipeAssets, photo: RecipePhotoAsset), RecipePackageError> =
+            await Task.detached(priority: .userInitiated) {
+                do {
+                    return .success(try service.addPhoto(
+                        originalData: payload.data,
+                        originalExtension: payload.fileExtension,
+                        to: currentAssets,
+                        replacingPhotoID: id
+                    ))
+                } catch let error as RecipePackageError {
+                    return .failure(error)
+                } catch {
+                    return .failure(.imageProcessingFailed)
+                }
+            }.value
+        guard recipeID == currentRecipe.id else { return false }
+        switch outcome {
+        case .success(let replaced):
+            commitPhotoImport(replaced.assets, newPhotoID: nil)
+            await refreshThumbnail(for: recipeID)
+            return true
+        case .failure(let error):
+            photoErrorMessage = Self.message(for: error)
+            return false
+        }
+    }
+
+    /// Selects an existing sample photo as the recipe's cover. The thumbnail
+    /// is regenerated in the background; sample photos are not touched.
+    func setCoverPhoto(id: String) async {
+        guard currentRecipeAssets.photo(id: id) != nil, currentRecipe.coverPhotoID != id else { return }
+        currentRecipe.coverPhotoID = id
+        recomputeDirty()
+        await refreshThumbnail(for: currentRecipe.id)
+    }
+
+    /// Removes a sample photo. If it was the cover, the first remaining photo
+    /// becomes the cover (or none when the recipe has no photos left).
+    func removeSamplePhoto(id: String) {
+        let recipeID = currentRecipe.id
+        guard var assets = recipeAssets[recipeID], assets.photos.contains(where: { $0.id == id }) else { return }
+        assets.photos.removeAll { $0.id == id }
+        if currentRecipe.coverPhotoID == id {
+            currentRecipe.coverPhotoID = assets.photos.first?.id
+        }
+        recipeAssets[recipeID] = assets
+        recomputeDirty()
+        cleanupCurrentOriginals()
+        Task { [weak self] in
+            await self?.refreshThumbnail(for: recipeID)
+        }
+    }
+
+    private func commitPhotoImport(_ updated: RecipeAssets, newPhotoID: String?) {
+        let recipeID = currentRecipe.id
+        recipeAssets[recipeID] = updated
+        if let newPhotoID {
+            let coverIsValid = currentRecipe.coverPhotoID.map { id in
+                updated.photos.contains { $0.id == id }
+            } ?? false
+            if !coverIsValid {
+                currentRecipe.coverPhotoID = newPhotoID
+            }
+        }
+        // A legacy single reference photo and the embedded sample photos use
+        // the same preview; importing a sample photo retires the legacy override.
+        if currentRecipe.referenceImageID != nil {
+            currentRecipe.referenceImageID = nil
+            currentRecipe.previewMode = .live
+        }
+        recomputeDirty()
+    }
+
+    /// Generates/refreshes the dedicated thumbnail off the main thread when it
+    /// cannot be reused. Only the thumbnail asset changes.
+    private func refreshThumbnail(for recipeID: UUID) async {
+        guard recipeID == currentRecipe.id, let snapshot = recipeAssets[recipeID] else { return }
+        let coverID = currentRecipe.coverPhotoID
+        let service = packageService
+        let updated: RecipeAssets? = await Task.detached(priority: .userInitiated) {
+            try? service.refreshAssetsAfterCoverChange(assets: snapshot, coverPhotoID: coverID)
+        }.value
+        guard let updated,
+              var current = recipeAssets[recipeID],
+              current.photos == snapshot.photos else {
+            return
+        }
+        current.thumbnail = updated.thumbnail
+        recipeAssets[recipeID] = current
+    }
+
+    private func cleanupCurrentOriginals() {
+        let recipeID = currentRecipe.id
+        var keep: [RecipeAssets] = []
+        if let current = recipeAssets[recipeID] { keep.append(current) }
+        if savedAssetsSnapshot.recipeID == recipeID { keep.append(savedAssetsSnapshot) }
+        packageService.cleanupUnreferencedOriginals(recipeID: recipeID, keeping: keep)
+    }
+
     // MARK: Recipe lifecycle
 
-    func save() {
+    /// Saves the current recipe. Configuration goes to `recipes.json` as
+    /// before, and the recipe's sample photos and dedicated thumbnail are
+    /// packaged into `RecipePackages/<recipeID>.frecipe`.
+    ///
+    /// Unchanged photos/thumbnails are reused byte for byte; only new,
+    /// replaced, missing or modified assets are processed. On failure the
+    /// existing recipe and package are left untouched and `packageErrorMessage`
+    /// describes the problem.
+    @discardableResult
+    func save(announce: Bool = true) -> Bool {
+        let result: RecipePackageSaveResult
+        do {
+            result = try makeRecipePackage()
+        } catch {
+            packageErrorMessage = Self.message(for: error)
+            return false
+        }
+        applySaveResult(result)
+        announceIfNeeded(result, announce: announce)
+        return true
+    }
+
+    private func makeRecipePackage() throws -> RecipePackageSaveResult {
         var updated = currentRecipe
         updated.updatedAt = Date()
         updated.cameraModel = cameraModel
-        currentRecipe = updated
-        if let index = recipes.firstIndex(where: { $0.id == updated.id }) {
-            recipes[index] = updated
-        } else {
-            recipes.append(updated)
+        var assets = assets(for: updated.id)
+        // Backward compatibility: a recipe that only has the legacy single
+        // reference photo adopts it as its first embedded sample photo.
+        if assets.photos.isEmpty,
+           let referenceID = updated.referenceImageID,
+           let referenceURL = store.referenceImageURL(for: referenceID),
+           let payload = Self.readPhotoPayload(from: referenceURL),
+           let adopted = try? packageService.addPhoto(
+               originalData: payload.data,
+               originalExtension: payload.fileExtension,
+               to: assets
+           ) {
+            assets = adopted.assets
+            updated.coverPhotoID = adopted.photo.id
         }
-        savedSnapshot = updated
+        return try packageService.save(recipe: updated, assets: assets)
+    }
+
+    private func applySaveResult(_ result: RecipePackageSaveResult, invalidateThumbnail: Bool = true) {
+        let recipeID = result.recipe.id
+        let previousThumbnail = recipeAssets[recipeID]?.thumbnail?.metadata.checksum
+        currentRecipe = result.recipe
+        if let index = recipes.firstIndex(where: { $0.id == recipeID }) {
+            recipes[index] = result.recipe
+        } else {
+            recipes.append(result.recipe)
+        }
+        recipeAssets[recipeID] = result.assets
+        if recipeID == currentRecipe.id {
+            savedSnapshot = result.recipe
+            savedAssetsSnapshot = result.assets
+        }
         modelChangedSinceSave = false
         isDirty = false
         coalescer.reset()
         cleanupReferenceImages()
+        cleanupCurrentOriginals()
         scheduleSaveRecipes()
+        if invalidateThumbnail, previousThumbnail != result.assets.thumbnail?.metadata.checksum {
+            thumbnailLoader.invalidate(recipeID: recipeID)
+        }
+    }
+
+    private func announceIfNeeded(_ result: RecipePackageSaveResult, announce: Bool) {
+        guard announce, result.exceedsTargetSize else { return }
+        packageNotice = PackageNotice(
+            title: L("package.notice.title"),
+            message: LF(
+                "package.notice.exceedsTarget",
+                result.recipe.name,
+                Self.formattedByteCount(result.packageSizeBytes)
+            )
+        )
+    }
+
+    private static func formattedByteCount(_ bytes: Int) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }
+
+    /// Saves the current recipe and writes a portable copy of its validated
+    /// `.frecipe` package to a user-selected destination.
+    @discardableResult
+    func exportPackage(to url: URL) -> Bool {
+        guard save(announce: false) else { return false }
+        let didStart = url.startAccessingSecurityScopedResource()
+        defer { if didStart { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let result = try packageService.export(recipe: currentRecipe, assets: currentRecipeAssets, to: url)
+            applySaveResult(result, invalidateThumbnail: false)
+            announceIfNeeded(result, announce: true)
+            return true
+        } catch {
+            packageErrorMessage = Self.message(for: error)
+            return false
+        }
+    }
+
+    /// Shows the save panel and exports the current recipe as a portable
+    /// `.frecipe` copy at the chosen destination.
+    func requestPackageExport() {
+        PackagePanels.chooseExportDestination(suggestedFileName: suggestedPackageFileName) { [weak self] url in
+            guard let self, let url else { return }
+            self.exportPackage(to: url)
+        }
+    }
+
+    /// Shows the open panel and loads a `.frecipe` package or legacy JSON
+    /// recipe (File > Open…, ⌘O).
+    func requestOpenPackage() {
+        guard let url = PackagePanels.chooseRecipeToOpen() else { return }
+        importRecipe(from: url)
+    }
+
+    /// Default file name suggested by the export panel.
+    var suggestedPackageFileName: String {
+        let trimmed = currentRecipe.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let illegal = CharacterSet(charactersIn: "/\\:*?\"<>|\n\r\t")
+        let cleaned = trimmed.components(separatedBy: illegal).joined(separator: "-")
+        let base = cleaned.isEmpty ? "Recipe" : cleaned
+        return "\(base).\(RecipePackageConstants.fileExtension)"
     }
 
     /// Reset: restores the values from the last save.
@@ -509,10 +846,12 @@ final class AppState {
         currentRecipe = savedSnapshot
         editorGeneration = savedSnapshot.cameraModel.generation
         cameraModel = savedSnapshot.cameraModel
+        recipeAssets[currentRecipe.id] = savedAssetsSnapshot
         modelChangedSinceSave = false
         isDirty = false
         coalescer.reset()
         cleanupReferenceImages()
+        cleanupCurrentOriginals()
     }
 
     func requestOpen(_ recipe: Recipe) {
@@ -523,7 +862,7 @@ final class AppState {
         if isDirty && !settings.saveOnLeaveEditor {
             unsavedPrompt = UnsavedPrompt(recipeName: currentRecipe.name, action: .open(recipe))
         } else {
-            if isDirty && settings.saveOnLeaveEditor { save() }
+            if isDirty && settings.saveOnLeaveEditor, !save(announce: false) { return }
             performOpen(recipe)
         }
     }
@@ -532,7 +871,7 @@ final class AppState {
         if isDirty && !settings.saveOnLeaveEditor {
             unsavedPrompt = UnsavedPrompt(recipeName: currentRecipe.name, action: .newRecipe)
         } else {
-            if isDirty && settings.saveOnLeaveEditor { save() }
+            if isDirty && settings.saveOnLeaveEditor, !save(announce: false) { return }
             performNewRecipe()
         }
     }
@@ -544,8 +883,13 @@ final class AppState {
         case .cancel:
             break
         case .save:
-            save()
-            perform(prompt.action)
+            if save(announce: false) {
+                perform(prompt.action)
+            } else {
+                // Saving failed: keep the prompt so the user can retry or
+                // explicitly discard instead of losing their edits.
+                unsavedPrompt = prompt
+            }
         case .discard:
             perform(prompt.action)
         }
@@ -562,6 +906,7 @@ final class AppState {
         let target = recipes.first(where: { $0.id == recipe.id }) ?? recipe
         currentRecipe = target
         savedSnapshot = target
+        savedAssetsSnapshot = assets(for: target.id)
         modelChangedSinceSave = false
         isDirty = false
         coalescer.reset()
@@ -575,6 +920,7 @@ final class AppState {
         let fresh = Recipe(name: L("recipe.untitled"), cameraModel: cameraModel)
         currentRecipe = fresh
         savedSnapshot = fresh
+        savedAssetsSnapshot = RecipeAssets(recipeID: fresh.id)
         modelChangedSinceSave = false
         isDirty = false
         coalescer.reset()
@@ -594,12 +940,13 @@ final class AppState {
             base = recipe
         }
         let now = Date()
+        let newID = UUID()
         let copiedReferenceID: UUID? = base.referenceImageID.flatMap { oldID in
             let newID = UUID()
             return store.copyReferenceImage(from: oldID, to: newID) ? newID : nil
         }
-        let copy = Recipe(
-            id: UUID(),
+        var copy = Recipe(
+            id: newID,
             name: base.name + L("recipe.copySuffix"),
             filmSimulation: base.filmSimulation,
             parameters: base.parameters,
@@ -607,8 +954,23 @@ final class AppState {
             updatedAt: now,
             cameraModel: base.cameraModel,
             referenceImageID: copiedReferenceID,
-            previewMode: base.previewMode
+            previewMode: base.previewMode,
+            coverPhotoID: base.coverPhotoID
         )
+        // Sample photos and thumbnail are copied as files, so no recompression
+        // or thumbnail regeneration happens for the duplicate.
+        if let copiedAssets = try? packageService.duplicateAssets(
+            from: base.id,
+            to: newID,
+            sourceAssets: base.id == currentRecipe.id ? recipeAssets[base.id] : nil
+        ) {
+            if let saved = try? packageService.save(recipe: copy, assets: copiedAssets) {
+                copy = saved.recipe
+                recipeAssets[newID] = saved.assets
+            } else {
+                recipeAssets[newID] = copiedAssets
+            }
+        }
         if let index = recipes.firstIndex(where: { $0.id == recipe.id }) {
             recipes.insert(copy, at: index + 1)
         } else {
@@ -624,10 +986,14 @@ final class AppState {
 
     func delete(_ recipe: Recipe) {
         recipes.removeAll { $0.id == recipe.id }
+        recipeAssets[recipe.id] = nil
+        packageService.removeAssets(for: recipe.id)
+        thumbnailLoader.invalidate(recipeID: recipe.id)
         if currentRecipe.id == recipe.id {
             let fresh = Recipe(name: L("recipe.untitled"), cameraModel: cameraModel)
             currentRecipe = fresh
             savedSnapshot = fresh
+            savedAssetsSnapshot = RecipeAssets(recipeID: fresh.id)
             modelChangedSinceSave = false
             isDirty = false
             coalescer.reset()
@@ -671,13 +1037,27 @@ final class AppState {
         return true
     }
 
-    // MARK: Import (convenience for the toolbar Import button)
+    // MARK: Import / Load (toolbar Import, File > Open)
 
+    /// Imports a recipe from a `.frecipe` package or a legacy recipe JSON
+    /// file. Packages restore configuration, embedded sample photos, the
+    /// dedicated thumbnail and the selected cover photo; JSON files keep the
+    /// original behavior (configuration only, no local image references).
     func importRecipe(from url: URL) {
         let didStart = url.startAccessingSecurityScopedResource()
         defer { if didStart { url.stopAccessingSecurityScopedResource() } }
         do {
             let data = try Data(contentsOf: url)
+            if url.pathExtension.lowercased() == RecipePackageConstants.fileExtension
+                || RecipePackageService.looksLikeArchive(data) {
+                do {
+                    let loaded = try packageService.load(data: data)
+                    applyImportedPackage(loaded)
+                } catch {
+                    importErrorMessage = Self.message(for: error)
+                }
+                return
+            }
             guard let candidate = Self.recipeCandidate(from: data) else {
                 importErrorMessage = L("import.invalidFile")
                 return
@@ -701,6 +1081,43 @@ final class AppState {
             requestOpen(recipe)
         } catch {
             importErrorMessage = error.localizedDescription
+        }
+    }
+
+    /// Adds a loaded `.frecipe` package to My Recipes under a fresh recipe id,
+    /// extracts its embedded assets into managed storage and opens it.
+    private func applyImportedPackage(_ loaded: LoadedRecipePackage) {
+        let newID = UUID()
+        do {
+            var assets = try packageService.installLoadedPackage(loaded, for: newID)
+            var recipe = loaded.recipe
+            recipe.id = newID
+            recipe.referenceImageID = nil
+            let now = Date()
+            recipe.createdAt = now
+            recipe.updatedAt = now
+            if hasRecipe(named: recipe.name) {
+                recipe.name = recipe.name + L("recipe.importedSuffix")
+            }
+            // Materialize the canonical managed package for the imported
+            // recipe. Nothing is recompressed: photos and a valid thumbnail are
+            // reused byte for byte.
+            if let saved = try? packageService.save(recipe: recipe, assets: assets) {
+                recipe = saved.recipe
+                assets = saved.assets
+            }
+            recipes.append(recipe)
+            recipeAssets[newID] = assets
+            scheduleSaveRecipes()
+            requestOpen(recipe)
+            if !loaded.warnings.isEmpty {
+                packageNotice = PackageNotice(
+                    title: L("package.notice.loadedWithWarningsTitle"),
+                    message: loaded.warnings.map(\.message).joined(separator: "\n")
+                )
+            }
+        } catch {
+            importErrorMessage = Self.message(for: error)
         }
     }
 

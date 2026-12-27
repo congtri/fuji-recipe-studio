@@ -126,6 +126,15 @@ struct ToolbarActionsView: View {
             .help(L("toolbar.importHelp"))
 
             Button {
+                appState.requestPackageExport()
+            } label: {
+                Text(L("toolbar.export"))
+            }
+            .buttonStyle(.appBordered)
+            .accessibilityIdentifier("toolbar.export")
+            .help(L("toolbar.exportHelp"))
+
+            Button {
                 appState.revert()
             } label: {
                 HStack(spacing: 5) {

@@ -26,15 +26,32 @@ struct PreviewPanel: View {
     let compact: Bool
     @Environment(AppState.self) private var appState
     @State private var sampleIndex = 0
+    @State private var selectedPhotoID: String?
     @State private var loadedReference: LoadedReferenceImage?
-    @State private var photoErrorMessage: String?
 
-    private var referenceImageURL: URL? {
-        appState.currentReferenceImageURL
+    private enum PhotoPickIntent {
+        case addNew
+        case replaceSelected
+    }
+
+    private var assets: RecipeAssets { appState.currentRecipeAssets }
+    private var photos: [RecipePhotoAsset] { assets.photos }
+
+    private var selectedPhoto: RecipePhotoAsset? {
+        assets.selectedPhoto(forSelectedID: selectedPhotoID, explicitCoverID: appState.currentRecipe.coverPhotoID)
+    }
+
+    /// URL shown in the preview: the selected embedded sample photo, or the
+    /// legacy single reference photo for recipes saved before sample photos.
+    private var previewImageURL: URL? {
+        if !photos.isEmpty {
+            return selectedPhoto?.previewURL
+        }
+        return appState.currentReferenceImageURL
     }
 
     private var displayedReferenceImage: NSImage? {
-        guard let url = referenceImageURL, loadedReference?.url == url else { return nil }
+        guard let url = previewImageURL, loadedReference?.url == url else { return nil }
         return loadedReference?.image
     }
 
@@ -54,7 +71,9 @@ struct PreviewPanel: View {
                         )
                     )
                     Button {
-                        chooseReferenceImage()
+                        // "Change photo" adds the first sample photo, or
+                        // replaces the sample photo currently shown.
+                        pickPhoto(photos.isEmpty ? .addNew : .replaceSelected)
                     } label: {
                         Text(L("editor.preview.changePhoto"))
                     }
@@ -66,13 +85,21 @@ struct PreviewPanel: View {
         ) {
             PreviewCard(
                 sampleIndex: $sampleIndex,
+                selectedPhotoID: $selectedPhotoID,
                 mode: mode,
                 customImage: customImage,
-                customImageURL: referenceImageURL
+                customImageURL: previewImageURL,
+                onAddPhoto: { pickPhoto(.addNew) },
+                onSetCover: { photoID in
+                    Task { await appState.setCoverPhoto(id: photoID) }
+                },
+                onRemovePhoto: { photoID in
+                    appState.removeSamplePhoto(id: photoID)
+                }
             )
         }
-        .task(id: referenceImageURL) {
-            guard let url = referenceImageURL else {
+        .task(id: previewImageURL) {
+            guard let url = previewImageURL else {
                 loadedReference = nil
                 return
             }
@@ -80,29 +107,35 @@ struct PreviewPanel: View {
             if Task.isCancelled { return }
             loadedReference = image.map { LoadedReferenceImage(url: url, image: $0) }
         }
+        .onChange(of: appState.currentRecipe.id) { _, _ in
+            selectedPhotoID = nil
+        }
         .alert(
             L("preview.referenceErrorTitle"),
             isPresented: Binding(
-                get: { photoErrorMessage != nil },
+                get: { appState.photoErrorMessage != nil },
                 set: { presented in
-                    if !presented { photoErrorMessage = nil }
+                    if !presented { appState.photoErrorMessage = nil }
                 }
             )
         ) {
             Button(L("common.ok"), role: .cancel) {
-                photoErrorMessage = nil
+                appState.photoErrorMessage = nil
             }
         } message: {
-            Text(photoErrorMessage ?? "")
+            Text(appState.photoErrorMessage ?? "")
         }
     }
 
     @MainActor
-    private func chooseReferenceImage() {
+    private func pickPhoto(_ intent: PhotoPickIntent) {
+        let replacing = intent == .replaceSelected ? selectedPhoto : nil
         let panel = NSOpenPanel()
-        panel.title = L("preview.referencePickerTitle")
-        panel.prompt = L("preview.referencePickerPrompt")
-        panel.allowedContentTypes = [.image]
+        panel.title = replacing == nil
+            ? L("preview.addPhotoPickerTitle")
+            : L("preview.replacePhotoPickerTitle")
+        panel.prompt = L("preview.addPhotoPickerPrompt")
+        panel.allowedContentTypes = [.jpeg, .heic, .png]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
@@ -110,8 +143,10 @@ struct PreviewPanel: View {
         let handleSelection: (NSApplication.ModalResponse) -> Void = { [appState] response in
             guard response == .OK, let url = panel.url else { return }
             Task { @MainActor in
-                if !appState.setReferenceImage(from: url) {
-                    photoErrorMessage = L("preview.referenceSetFailed")
+                if let replacing {
+                    await appState.replaceSamplePhoto(id: replacing.id, from: url)
+                } else {
+                    await appState.addSamplePhoto(from: url)
                 }
             }
         }
@@ -121,6 +156,21 @@ struct PreviewPanel: View {
         } else {
             handleSelection(panel.runModal())
         }
+    }
+}
+
+private extension RecipeAssets {
+    /// Currently previewed sample photo: explicit selection, else the cover
+    /// photo, else the first photo.
+    func selectedPhoto(forSelectedID selectedID: String?, explicitCoverID: String?) -> RecipePhotoAsset? {
+        if let selectedID, let match = photos.first(where: { $0.id == selectedID }) {
+            return match
+        }
+        if let coverID = resolvedCoverPhotoID(explicit: explicitCoverID),
+           let match = photos.first(where: { $0.id == coverID }) {
+            return match
+        }
+        return photos.first
     }
 }
 
@@ -192,9 +242,13 @@ private struct PreviewRenderTrigger: Equatable {
 
 struct PreviewCard: View {
     @Binding var sampleIndex: Int
+    @Binding var selectedPhotoID: String?
     let mode: PreviewMode
     let customImage: NSImage?
     let customImageURL: URL?
+    let onAddPhoto: () -> Void
+    let onSetCover: (String) -> Void
+    let onRemovePhoto: (String) -> Void
     @Environment(AppState.self) private var appState
 
     @State private var renderer = PreviewRenderer()
@@ -203,6 +257,20 @@ struct PreviewCard: View {
     @State private var lastRenderStart: ContinuousClock.Instant?
 
     private var isReferenceMode: Bool { mode == .reference }
+
+    // Embedded sample photos of the current recipe.
+    private var assets: RecipeAssets { appState.currentRecipeAssets }
+    private var photos: [RecipePhotoAsset] { assets.photos }
+    private var coverPhotoID: String? {
+        assets.resolvedCoverPhotoID(explicit: appState.currentRecipe.coverPhotoID)
+    }
+    private var selectedPhoto: RecipePhotoAsset? {
+        assets.selectedPhoto(forSelectedID: selectedPhotoID, explicitCoverID: appState.currentRecipe.coverPhotoID)
+    }
+    private var selectedPhotoIndex: Int? {
+        guard let selectedPhoto else { return nil }
+        return photos.firstIndex(where: { $0.id == selectedPhoto.id })
+    }
 
     private var currentSampleName: String {
         SampleImage.names[max(0, min(sampleIndex, SampleImage.names.count - 1))]
@@ -308,7 +376,9 @@ struct PreviewCard: View {
             // never blocks the panel header controls above it.
             .allowsHitTesting(false)
 
-            if let customImage {
+            if !photos.isEmpty {
+                samplePhotoRow
+            } else if let customImage {
                 customImageRow(customImage)
             } else {
                 sampleRow
@@ -364,6 +434,96 @@ struct PreviewCard: View {
             .accessibilityIdentifier("editor.useSamplePhoto")
         }
         .frame(height: 32)
+    }
+
+    /// Strip of the recipe's own embedded sample photos with the cover badge,
+    /// "Set as cover" and "Add photo" controls. Clicking a thumbnail selects it
+    /// for the preview; right-click offers cover/remove actions.
+    private var samplePhotoRow: some View {
+        HStack(spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Array(photos.enumerated()), id: \.element.id) { index, photo in
+                        let isSelected = photo.id == selectedPhoto?.id
+                        let isCover = photo.id == coverPhotoID
+                        SamplePhotoThumbnailView(url: photo.previewURL, version: photo.metadata.checksum)
+                            .frame(width: 42, height: 32)
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .stroke(isSelected ? Color.accent : Color.line.opacity(0.7), lineWidth: isSelected ? 2 : 0.5)
+                            )
+                            .overlay(alignment: .topTrailing) {
+                                if isCover {
+                                    Image(systemName: "star.fill")
+                                        .font(.system(size: 6.5, weight: .bold))
+                                        .foregroundStyle(Color.white)
+                                        .padding(2.5)
+                                        .background(Circle().fill(Color.accent))
+                                        .padding(2)
+                                }
+                            }
+                            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .onTapGesture {
+                                selectedPhotoID = photo.id
+                            }
+                            .contextMenu {
+                                Button(L("editor.samplePhoto.setCover")) {
+                                    onSetCover(photo.id)
+                                }
+                                .disabled(isCover)
+                                Button(L("common.delete"), role: .destructive) {
+                                    onRemovePhoto(photo.id)
+                                }
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityLabel(Text(samplePhotoAccessibilityLabel(index: index, isCover: isCover)))
+                            .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                            .accessibilityIdentifier("editor.samplePhoto.\(index + 1)")
+                    }
+                }
+            }
+            .frame(maxWidth: photos.count <= 4 ? CGFloat(photos.count * 48) : nil)
+
+            if let index = selectedPhotoIndex, let selectedPhoto {
+                Text(selectedPhoto.id == coverPhotoID
+                    ? LF("editor.samplePhoto.captionWithCover", index + 1, photos.count)
+                    : LF("editor.samplePhoto.caption", index + 1, photos.count))
+                    .font(.system(size: 10, weight: .regular))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityIdentifier("editor.samplePhotoCaption")
+
+                Spacer(minLength: 4)
+
+                Button {
+                    onSetCover(selectedPhoto.id)
+                } label: {
+                    Text(L("editor.samplePhoto.setCover"))
+                }
+                .buttonStyle(.smallBordered)
+                .disabled(selectedPhoto.id == coverPhotoID)
+                .accessibilityIdentifier("editor.setCoverPhoto")
+            }
+
+            Button {
+                onAddPhoto()
+            } label: {
+                Text(L("editor.samplePhoto.add"))
+            }
+            .buttonStyle(.smallBordered)
+            .disabled(photos.count >= RecipePackageConstants.maxPhotoCount)
+            .accessibilityIdentifier("editor.addPhoto")
+        }
+        .frame(height: 32)
+    }
+
+    private func samplePhotoAccessibilityLabel(index: Int, isCover: Bool) -> String {
+        let base = LF("editor.samplePhoto.selectedLabel", index + 1)
+        return isCover ? "\(base), \(L("editor.samplePhoto.coverLabel"))" : base
     }
 
     private func aspectRatio(of image: NSImage) -> CGFloat {

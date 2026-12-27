@@ -57,7 +57,10 @@ T = {
     "editor.settings.title": ("Recipe settings", "Thiết lập công thức"),
     "editor.wb.hint": ("Adjust warm/cool color", "Điều chỉnh tông màu ấm/lạnh"),
     "toolbar.import": ("Import", "Nhập"),
-    "toolbar.importHelp": ("Import a recipe from a JSON file", "Nhập công thức từ tệp JSON"),
+    "toolbar.importHelp": (
+        "Import a recipe from a .frecipe package or JSON file",
+        "Nhập công thức từ gói .frecipe hoặc tệp JSON",
+    ),
     "toolbar.recipeName": ("Recipe name", "Tên công thức"),
     "toolbar.reset": ("Reset", "Đặt lại"),
     "toolbar.resetHelp": ("Restore the values from the last save", "Khôi phục giá trị từ lần lưu gần nhất"),
@@ -447,6 +450,137 @@ T = {
     "menu.sendToCamera": ("Send to Camera", "Gửi tới máy ảnh"),
     "menu.writeSelectedSlot": ("Write to Selected Slot", "Ghi vào khe đã chọn"),
     "menu.fujifilmDocs": ("Fujifilm Documentation", "Tài liệu Fujifilm"),
+
+    # Recipe packages (.frecipe)
+    "toolbar.export": ("Export", "Xuất tệp"),
+    "toolbar.exportHelp": ("Save a portable .frecipe package", "Lưu gói .frecipe có thể mang đi"),
+    "menu.exportPackage": ("Export Recipe Package…", "Xuất gói công thức…"),
+    "package.saveFailedTitle": ("Save failed", "Lưu thất bại"),
+    "package.notice.title": ("Recipe package saved", "Đã lưu gói công thức"),
+    "package.notice.exceedsTarget": (
+        "“%@” was saved as a %@ package, which is above the 1 MB target. Image quality was preserved.",
+        "“%@” đã được lưu thành gói %@, vượt mục tiêu 1 MB. Chất lượng ảnh được giữ nguyên.",
+    ),
+    "package.notice.loadedWithWarningsTitle": ("Recipe loaded with warnings", "Đã tải công thức với cảnh báo"),
+    "package.error.notAPackage": (
+        "The selected file is not a Fuji Recipe Studio recipe package.",
+        "Tệp đã chọn không phải là gói công thức của Fuji Recipe Studio.",
+    ),
+    "package.error.invalidArchive": (
+        "The recipe package is damaged or is not a valid .frecipe archive.",
+        "Gói công thức bị hỏng hoặc không phải là tệp .frecipe hợp lệ.",
+    ),
+    "package.error.archiveTooLarge": (
+        "The recipe package is too large to open safely.",
+        "Gói công thức quá lớn để mở an toàn.",
+    ),
+    "package.error.tooManyEntries": (
+        "The recipe package contains too many files.",
+        "Gói công thức chứa quá nhiều tệp.",
+    ),
+    "package.error.unsafeEntryPath": (
+        "The recipe package contains an unsafe file path.",
+        "Gói công thức chứa đường dẫn tệp không an toàn.",
+    ),
+    "package.error.unsupportedCompression": (
+        "The recipe package uses an unsupported compression method.",
+        "Gói công thức sử dụng phương thức nén không được hỗ trợ.",
+    ),
+    "package.error.unsupportedSchema": (
+        "This recipe package uses an unsupported format version (%ld).",
+        "Gói công thức này dùng phiên bản định dạng chưa được hỗ trợ (%ld).",
+    ),
+    "package.error.invalidManifest": (
+        "The recipe package manifest is invalid.",
+        "Phần mô tả (manifest) của gói công thức không hợp lệ.",
+    ),
+    "package.error.invalidRecipe": (
+        "The recipe package does not contain a valid recipe.",
+        "Gói công thức không chứa công thức hợp lệ.",
+    ),
+    "package.error.recipeMismatch": (
+        "The recipe package manifest does not match the recipe inside it.",
+        "Manifest của gói công thức không khớp với công thức bên trong.",
+    ),
+    "package.error.unsupportedImageFormat": (
+        "The selected image format is not supported. Use a JPEG, HEIC, or PNG image.",
+        "Định dạng ảnh đã chọn không được hỗ trợ. Hãy dùng ảnh JPEG, HEIC hoặc PNG.",
+    ),
+    "package.error.unsuitedImage": (
+        "The selected file could not be read as an image.",
+        "Không thể đọc tệp đã chọn dưới dạng ảnh.",
+    ),
+    "package.error.imageProcessing": ("The image could not be processed.", "Không thể xử lý ảnh."),
+    "package.error.thumbnail": (
+        "The recipe thumbnail could not be generated.",
+        "Không thể tạo ảnh thu nhỏ cho công thức.",
+    ),
+    "package.error.photoLimit": (
+        "A recipe can include up to %ld sample photos.",
+        "Một công thức có thể có tối đa %ld ảnh mẫu.",
+    ),
+    "package.error.invalidPhotoID": ("The sample photo identifier is invalid.", "Mã ảnh mẫu không hợp lệ."),
+    "package.error.photoNotFound": ("The sample photo could not be found.", "Không tìm thấy ảnh mẫu."),
+    "package.error.missingAsset": (
+        "A recipe file could not be written. Check available disk space and try again.",
+        "Không thể ghi tệp công thức. Hãy kiểm tra dung lượng đĩa và thử lại.",
+    ),
+    "package.error.save": (
+        "The recipe package could not be saved. The existing recipe was not changed.",
+        "Không thể lưu gói công thức. Công thức hiện có không bị thay đổi.",
+    ),
+    "package.error.validation": (
+        "The generated recipe package failed validation.",
+        "Gói công thức vừa tạo không vượt qua kiểm tra.",
+    ),
+    "package.warning.missingPhoto": (
+        "Sample photo %@ is missing from the package and was skipped.",
+        "Ảnh mẫu %@ bị thiếu trong gói và đã được bỏ qua.",
+    ),
+    "package.warning.corruptedPhoto": (
+        "Sample photo %@ is damaged and was skipped.",
+        "Ảnh mẫu %@ bị hỏng và đã được bỏ qua.",
+    ),
+    "package.warning.unsupportedPhoto": (
+        "Sample photo %@ uses an unsupported format and was skipped.",
+        "Ảnh mẫu %@ dùng định dạng không được hỗ trợ và đã được bỏ qua.",
+    ),
+    "package.warning.missingThumbnail": ("The thumbnail is missing.", "Ảnh thu nhỏ bị thiếu."),
+    "package.warning.corruptedThumbnail": ("The thumbnail is damaged.", "Ảnh thu nhỏ bị hỏng."),
+    "package.warning.thumbnailRegenerated": (
+        "The thumbnail was regenerated from the cover photo.",
+        "Ảnh thu nhỏ đã được tạo lại từ ảnh bìa.",
+    ),
+    "package.warning.thumbnailUnavailable": (
+        "No valid cover photo is available; the default placeholder is shown.",
+        "Không có ảnh bìa hợp lệ; hiển thị ảnh giữ chỗ mặc định.",
+    ),
+    "package.warning.exceedsTarget": (
+        "The package is larger than the 1 MB target; image quality was preserved.",
+        "Gói lớn hơn mục tiêu 1 MB; chất lượng ảnh được giữ nguyên.",
+    ),
+
+    # Sample photos
+    "editor.samplePhoto.add": ("Add photo", "Thêm ảnh"),
+    "editor.samplePhoto.setCover": ("Set as cover", "Đặt làm ảnh bìa"),
+    "editor.samplePhoto.caption": ("Photo %ld of %ld", "Ảnh %ld / %ld"),
+    "editor.samplePhoto.captionWithCover": ("Photo %ld of %ld · Cover", "Ảnh %ld / %ld · Ảnh bìa"),
+    "editor.samplePhoto.selectedLabel": ("Sample photo %ld", "Ảnh mẫu %ld"),
+    "editor.samplePhoto.coverLabel": ("Cover photo", "Ảnh bìa"),
+    "editor.samplePhoto.coverBadge": ("Cover", "Ảnh bìa"),
+    "editor.samplePhoto.maxReached": (
+        "A recipe can include up to %ld sample photos.",
+        "Một công thức có thể có tối đa %ld ảnh mẫu.",
+    ),
+    "preview.addPhotoPickerTitle": ("Add sample photo", "Thêm ảnh mẫu"),
+    "preview.addPhotoPickerPrompt": ("Add", "Thêm"),
+    "preview.replacePhotoPickerTitle": ("Replace sample photo", "Thay ảnh mẫu"),
+    "preview.addPhotoFailed": (
+        "The selected file could not be used as a photo. Use a JPEG, HEIC, or PNG image.",
+        "Không thể dùng tệp đã chọn làm ảnh. Hãy dùng ảnh JPEG, HEIC hoặc PNG.",
+    ),
+    "recipes.thumbnail.placeholder": ("No recipe thumbnail", "Chưa có ảnh thu nhỏ"),
+    "recipes.thumbnail.label": ("Recipe thumbnail", "Ảnh thu nhỏ công thức"),
 }
 
 strings = {}

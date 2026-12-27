@@ -13,10 +13,9 @@ struct AppCommands: Commands {
             .keyboardShortcut("n", modifiers: .command)
 
             Button(L("menu.open")) {
-                // Reserved for a future release.
+                appState.requestOpenPackage()
             }
             .keyboardShortcut("o", modifiers: .command)
-            .disabled(true)
 
             Divider()
 
@@ -24,6 +23,11 @@ struct AppCommands: Commands {
                 appState.save()
             }
             .keyboardShortcut("s", modifiers: .command)
+
+            Button(L("menu.exportPackage")) {
+                appState.requestPackageExport()
+            }
+            .keyboardShortcut("e", modifiers: [.command, .shift])
 
             Button(L("menu.duplicateRecipe")) {
                 appState.duplicate(appState.currentRecipe)

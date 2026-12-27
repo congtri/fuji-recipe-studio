@@ -75,6 +75,16 @@ xcodebuild test \
   -derivedDataPath build/DerivedData
 ```
 
+## Recipe packages (`.frecipe`)
+
+Each saved recipe is stored as a self-contained `.frecipe` ZIP package (recipe
+configuration, embedded JPEG sample photos with metadata and SHA-256 checksums,
+and a dedicated Recipe Library thumbnail). Export a portable copy from the
+toolbar **Export** button or **File ▸ Export Recipe Package…** (⇧⌘E), and load
+one with **Import** or **File ▸ Open…** (⌘O). Legacy recipe JSON files still
+import. See [`docs/frecipe_package_format.md`](docs/frecipe_package_format.md)
+for the package format, storage layout and asset lifecycle.
+
 ## Demo stub transport
 
 No camera is required. To run with the in-memory demo transport instead of probing USB for a real camera, set `FUJI_RECIPE_STUDIO_TRANSPORT=stub` in the scheme's environment variables. UI tests use this automatically.

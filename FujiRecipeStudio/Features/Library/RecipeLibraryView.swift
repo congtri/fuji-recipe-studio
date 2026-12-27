@@ -100,7 +100,7 @@ struct RecipeLibraryView: View {
                 // Shared area spacing token between the cards of the grid.
                 let gap: CGFloat = appState.areaSpacing
                 let bodyHeight = max(0, geometry.size.height - top - bottom)
-                let cardHeight = max(150, (bodyHeight - gap) / 2)
+                let cardHeight = max(160, (bodyHeight - gap) / 2)
                 let columns = Array(
                     repeating: GridItem(.flexible(minimum: 0, maximum: .infinity), spacing: gap, alignment: .top),
                     count: 3
@@ -130,39 +130,55 @@ private struct LibraryCard: View {
         appState.hasRecipe(named: item.name)
     }
 
+    /// The recipe in My Recipes that this library item was added as, if any.
+    private var addedRecipe: Recipe? {
+        appState.recipe(named: item.name)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(item.name)
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(Color.textPrimary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Text(item.filmSimulation.rawValue)
-                .font(.system(size: 11, weight: .regular))
-                .foregroundStyle(Color.textSecondary)
-                .lineLimit(1)
-                .padding(.top, 2)
+            HStack(alignment: .top, spacing: 10) {
+                // Dedicated 4:3 thumbnail of the matching recipe in My Recipes;
+                // a neutral placeholder when the sample recipe has no saved
+                // thumbnail of its own.
+                thumbnail
+                    .frame(width: 84, height: 63)
 
-            HStack(spacing: 6) {
-                ForEach(Array(item.compatibleModels.prefix(3)), id: \.rawValue) { model in
-                    Text(model.displayName)
-                        .font(.system(size: 10, weight: .medium))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(item.name)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Color.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Text(item.filmSimulation.rawValue)
+                        .font(.system(size: 11, weight: .regular))
                         .foregroundStyle(Color.textSecondary)
                         .lineLimit(1)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                .stroke(Color.line, lineWidth: 1)
-                        )
+                        .padding(.top, 2)
+
+                    HStack(spacing: 6) {
+                        ForEach(Array(item.compatibleModels.prefix(3)), id: \.rawValue) { model in
+                            Text(model.displayName)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(Color.textSecondary)
+                                .lineLimit(1)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                        .stroke(Color.line, lineWidth: 1)
+                                )
+                        }
+                        if item.compatibleModels.count > 3 {
+                            Text("+\(item.compatibleModels.count - 3)")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(Color.textTertiary)
+                        }
+                    }
+                    .padding(.top, compact ? 7 : 9)
                 }
-                if item.compatibleModels.count > 3 {
-                    Text("+\(item.compatibleModels.count - 3)")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(Color.textTertiary)
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.top, compact ? 9 : 12)
 
             Spacer(minLength: 8)
 
@@ -195,5 +211,18 @@ private struct LibraryCard: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("library.card.\(item.name)")
+    }
+
+    @ViewBuilder
+    private var thumbnail: some View {
+        if let recipe = addedRecipe {
+            RecipeThumbnailView(
+                recipeID: recipe.id,
+                checksum: appState.thumbnailChecksum(for: recipe.id),
+                identifier: "library.thumbnail.\(item.name)"
+            )
+        } else {
+            RecipeThumbnailPlaceholder(identifier: "library.thumbnail.\(item.name)")
+        }
     }
 }
