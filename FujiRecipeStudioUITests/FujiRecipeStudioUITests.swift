@@ -162,7 +162,7 @@ final class FujiRecipeStudioUITests: XCTestCase {
     func testLaunchSwitchThroughAllScreensWithSidebarAndShortcuts() {
         // Editor opens on the first demo recipe.
         waitFor(element("toolbar.recipeName"))
-        XCTAssertEqual(element("toolbar.recipeName").value as? String, "Coastal Walk")
+        XCTAssertEqual(element("toolbar.recipeName").value as? String, "Classic Cuban Negative")
 
         // The stub transport connects automatically and reports its own model.
         XCTAssertTrue(
@@ -199,7 +199,7 @@ final class FujiRecipeStudioUITests: XCTestCase {
         }
         pressCommand("1")
         XCTAssertTrue(
-            waitUntil { self.element("toolbar.recipeName").exists && (self.element("toolbar.recipeName").value as? String) == "Coastal Walk" },
+            waitUntil { self.element("toolbar.recipeName").exists && (self.element("toolbar.recipeName").value as? String) == "Classic Cuban Negative" },
             "⌘1 should return to the Recipe Editor"
         )
     }
@@ -292,10 +292,10 @@ final class FujiRecipeStudioUITests: XCTestCase {
 
         // Status line and empty-slot write happen without a confirmation sheet.
         waitFor(element("transfer.status"))
-        XCTAssertTrue(text("transfer.status").contains("Wrote \"Coastal Walk\""), "status was '\(text("transfer.status"))'")
+        XCTAssertTrue(text("transfer.status").contains("Wrote \"Classic Cuban Negative\""), "status was '\(text("transfer.status"))'")
         XCTAssertTrue(text("transfer.status").contains("to C4."))
-        XCTAssertTrue(waitUntil { self.text("transfer.slot.4").contains("Coastal Walk") })
-        XCTAssertTrue(text("transfer.slot.4").contains("Classic Chrome"))
+        XCTAssertTrue(waitUntil { self.text("transfer.slot.4").contains("Classic Cuban Negative") })
+        XCTAssertTrue(text("transfer.slot.4").contains("Classic Neg."))
         XCTAssertTrue(text("transfer.usedPill").contains("4 / 7 used"))
         XCTAssertEqual(element("transfer.writeButton").label, "Overwrite C4")
     }
@@ -316,7 +316,7 @@ final class FujiRecipeStudioUITests: XCTestCase {
         waitFor(slot1)
         slot1.click()
         XCTAssertTrue(waitUntil { self.element("transfer.writeButton").label == "Overwrite C1" })
-        XCTAssertTrue(text("transfer.slot.1").contains("Classic Chrome"), "slot 1 label was '\(text("transfer.slot.1"))'")
+        XCTAssertTrue(text("transfer.slot.1").contains("Classic Neg."), "slot 1 label was '\(text("transfer.slot.1"))'")
 
         // First attempt: cancel the overwrite sheet.
         element("transfer.writeButton").click()
@@ -325,14 +325,14 @@ final class FujiRecipeStudioUITests: XCTestCase {
         element("sheet.overwrite.cancel").click()
         XCTAssertTrue(waitUntil { !self.element("sheet.overwrite.cancel").exists })
         XCTAssertFalse(element("transfer.status").exists, "Cancelling must not write")
-        XCTAssertTrue(text("transfer.slot.1").contains("Classic Chrome"), "Slot must be unchanged after cancel")
+        XCTAssertTrue(text("transfer.slot.1").contains("Classic Neg."), "Slot must be unchanged after cancel")
 
         // Second attempt: confirm the overwrite.
         element("transfer.writeButton").click()
         waitFor(element("sheet.overwrite.overwrite"))
         element("sheet.overwrite.overwrite").click()
         waitFor(element("transfer.status"))
-        XCTAssertTrue(text("transfer.status").contains("Wrote \"Coastal Walk\""), "status was '\(text("transfer.status"))'")
+        XCTAssertTrue(text("transfer.status").contains("Wrote \"Classic Cuban Negative\""), "status was '\(text("transfer.status"))'")
         XCTAssertTrue(text("transfer.status").contains("to C1."))
         XCTAssertTrue(waitUntil { self.text("transfer.slot.1").contains("ACROS") }, "slot 1 label was '\(text("transfer.slot.1"))'")
         XCTAssertTrue(text("transfer.usedPill").contains("3 / 7 used"))
@@ -345,8 +345,8 @@ final class FujiRecipeStudioUITests: XCTestCase {
         element("sidebar.library").click()
         waitForText("toolbar.screenTitle", equals: "Recipe Library")
         waitForText("library.count", equals: "5 recipes")
-        waitFor(element("library.card.Coastal Walk"))
-        waitFor(element("library.card.Cinema Evening"))
+        waitFor(element("library.card.Classic Cuban Negative"))
+        waitFor(element("library.card.Summer Chrome"))
         XCTAssertFalse(element("library.pageIndicator").exists, "Five recipes fit on a single page")
 
         // Create a new recipe from the Library and save it.
@@ -397,13 +397,13 @@ final class FujiRecipeStudioUITests: XCTestCase {
     func testLibrarySearchFiltersSavedRecipes() {
         element("sidebar.library").click()
         waitForText("toolbar.screenTitle", equals: "Recipe Library")
-        waitFor(element("library.card.Coastal Walk"))
+        waitFor(element("library.card.Classic Cuban Negative"))
         waitForText("library.count", equals: "5 recipes")
 
-        typeSearch("Coastal")
+        typeSearch("Classic Cuban")
         waitForText("library.count", equals: "1 recipe")
-        XCTAssertTrue(waitUntil { !self.element("library.card.Everyday Nostalgia").exists })
-        XCTAssertTrue(element("library.card.Coastal Walk").exists)
+        XCTAssertTrue(waitUntil { !self.element("library.card.CubanAce").exists })
+        XCTAssertTrue(element("library.card.Classic Cuban Negative").exists)
 
         // Clear the query with the keyboard (select all, then delete).
         let search = element("library.search.field")
@@ -411,7 +411,7 @@ final class FujiRecipeStudioUITests: XCTestCase {
         pressCommand("a")
         app.typeKey(.delete, modifierFlags: [])
         waitForText("library.count", equals: "5 recipes")
-        waitFor(element("library.card.Everyday Nostalgia"))
+        waitFor(element("library.card.CubanAce"))
 
         typeSearch("no-such-library-recipe")
         waitForText("library.count", equals: "0 recipes")
@@ -508,15 +508,32 @@ final class FujiRecipeStudioUITests: XCTestCase {
 
     func testPreviewHeaderControlsRespondToClicks() {
         let reference = element("editor.previewMode.reference")
+        let live = element("editor.previewMode.live")
         waitFor(reference)
-        XCTAssertFalse(reference.isSelected, "Live mode should be selected by default")
-        reference.click()
-        XCTAssertTrue(waitUntil(timeout: 3) { reference.isSelected }, "Reference mode toggle should respond to clicks")
+        waitFor(live)
 
+        // Reference is the default preview mode: its segment is selected and the
+        // preview announces reference mode without any interaction.
+        XCTAssertTrue(reference.isSelected, "Reference mode should be selected by default")
+        XCTAssertFalse(live.isSelected)
         let preview = element("editor.previewImage")
         waitFor(preview)
         XCTAssertTrue(text(of: preview).contains("Reference image"),
                       "Preview should announce reference mode, got '\(text(of: preview))'")
+
+        // Switching to Live updates the selected segment and the preview label.
+        live.click()
+        XCTAssertTrue(waitUntil(timeout: 3) { live.isSelected }, "Live mode toggle should respond to clicks")
+        XCTAssertFalse(reference.isSelected)
+        XCTAssertTrue(waitUntil(timeout: 3) { !self.text(of: preview).contains("Reference image") },
+                      "Preview should leave reference mode when Live is selected, got '\(text(of: preview))'")
+
+        // And back to Reference.
+        reference.click()
+        XCTAssertTrue(waitUntil(timeout: 3) { reference.isSelected }, "Reference mode toggle should respond to clicks")
+        XCTAssertFalse(live.isSelected)
+        XCTAssertTrue(waitUntil(timeout: 3) { self.text(of: preview).contains("Reference image") },
+                      "Preview should announce reference mode again, got '\(text(of: preview))'")
 
         let changePhoto = element("editor.changePhoto")
         waitFor(changePhoto)
@@ -525,11 +542,6 @@ final class FujiRecipeStudioUITests: XCTestCase {
         waitFor(cancel, timeout: 8, "Change photo panel Cancel button")
         cancel.click()
         XCTAssertTrue(waitUntil(timeout: 5) { !cancel.exists }, "Change photo panel should close after Cancel")
-
-        let live = element("editor.previewMode.live")
-        waitFor(live)
-        live.click()
-        XCTAssertTrue(waitUntil(timeout: 3) { live.isSelected }, "Live mode toggle should respond to clicks")
     }
 
     // MARK: - 11. Import cancel keeps the topbar anchored
@@ -601,11 +613,11 @@ final class FujiRecipeStudioUITests: XCTestCase {
         // placeholder is shown for recipes without a saved thumbnail).
         element("sidebar.library").click()
         waitForText("toolbar.screenTitle", equals: "Recipe Library")
-        let cardThumbnail = element("library.thumbnail.Coastal Walk")
+        let cardThumbnail = element("library.thumbnail.Classic Cuban Negative")
         waitFor(cardThumbnail)
         XCTAssertEqual(cardThumbnail.frame.width / cardThumbnail.frame.height, 4.0 / 3.0, accuracy: 0.06,
                        "Recipe Library thumbnails use a consistent 4:3 container")
-        waitFor(element("library.card.Coastal Walk"))
+        waitFor(element("library.card.Classic Cuban Negative"))
 
         // Back in the editor, Export opens the native save panel; cancelling
         // leaves the recipe untouched and unsaved state unchanged.
@@ -628,7 +640,7 @@ final class FujiRecipeStudioUITests: XCTestCase {
     func testRecipeLibraryPaginationAndSearchReset() {
         element("sidebar.library").click()
         waitForText("toolbar.screenTitle", equals: "Recipe Library")
-        waitFor(element("library.card.Coastal Walk"))
+        waitFor(element("library.card.Classic Cuban Negative"))
         XCTAssertFalse(element("library.pageIndicator").exists, "No pager is shown while every recipe fits on one page")
         waitForText("library.count", equals: "5 recipes")
 
@@ -652,12 +664,12 @@ final class FujiRecipeStudioUITests: XCTestCase {
         element("library.nextPage").click()
         waitForText("library.pageIndicator", equals: "Page 2 of 2")
         waitFor(element("library.card.Page Two Extra"))
-        XCTAssertTrue(waitUntil { !self.element("library.card.Coastal Walk").exists })
+        XCTAssertTrue(waitUntil { !self.element("library.card.Classic Cuban Negative").exists })
         XCTAssertFalse(element("library.nextPage").isEnabled, "Next is disabled on the last page")
         XCTAssertTrue(element("library.previousPage").isEnabled)
         element("library.previousPage").click()
         waitForText("library.pageIndicator", equals: "Page 1 of 2")
-        waitFor(element("library.card.Coastal Walk"))
+        waitFor(element("library.card.Classic Cuban Negative"))
         XCTAssertFalse(element("library.card.Page Two Extra").exists)
 
         // Changing the search while on page 2 resets to the first page.
@@ -674,7 +686,7 @@ final class FujiRecipeStudioUITests: XCTestCase {
     func testDoubleClickTopbarTitleRenamesRecipe() {
         let title = element("toolbar.recipeName")
         waitFor(title)
-        XCTAssertEqual(title.value as? String, "Coastal Walk")
+        XCTAssertEqual(title.value as? String, "Classic Cuban Negative")
         // Inline editing is not active until the label is double-clicked.
         XCTAssertEqual(app.textFields.matching(identifier: "toolbar.recipeNameField").count, 0)
 
@@ -693,6 +705,14 @@ final class FujiRecipeStudioUITests: XCTestCase {
         // Save the new name so the dirty state is clear before testing cancel.
         element("toolbar.save").click()
         XCTAssertTrue(waitUntil { !self.element("toolbar.unsaved").exists })
+        // Bundled default recipes include several embedded photos, so saving
+        // them exceeds the 1 MB package target and shows the size notice.
+        // Dismiss it before continuing.
+        let noticeOK = app.sheets.buttons["OK"].firstMatch
+        if noticeOK.waitForExistence(timeout: 1.5) {
+            noticeOK.click()
+            XCTAssertTrue(waitUntil(timeout: 4) { !noticeOK.exists }, "Package size notice should close after OK")
+        }
 
         // Escape cancels a rename in progress.
         element("toolbar.recipeName").doubleClick()
@@ -708,12 +728,61 @@ final class FujiRecipeStudioUITests: XCTestCase {
         element("sidebar.library").click()
         waitForText("toolbar.screenTitle", equals: "Recipe Library")
         waitFor(element("library.card.Sunset Walk"))
-        XCTAssertTrue(waitUntil { !self.element("library.card.Coastal Walk").exists })
+        XCTAssertTrue(waitUntil { !self.element("library.card.Classic Cuban Negative").exists })
 
         // Opening the renamed recipe from its Library card shows the new name.
         element("library.open.Sunset Walk").click()
         waitFor(element("toolbar.recipeName"))
         XCTAssertTrue(waitUntil(timeout: 3) { (self.element("toolbar.recipeName").value as? String) == "Sunset Walk" })
+    }
+
+    // MARK: - 17. Favorite recipes
+
+    func testFavoriteStarPrecedesNameAndFavoritesAreListedFirst() {
+        element("sidebar.library").click()
+        waitForText("toolbar.screenTitle", equals: "Recipe Library")
+        waitFor(element("library.card.Classic Cuban Negative"))
+        waitFor(element("library.card.Summer Chrome"))
+
+        func isBefore(_ left: XCUIElement, _ right: XCUIElement) -> Bool {
+            let a = left.frame
+            let b = right.frame
+            return a.minY < b.minY - 1 || (abs(a.minY - b.minY) < 2 && a.minX < b.minX)
+        }
+
+        let summerStar = element("library.favorite.Summer Chrome")
+        let summerName = element("library.name.Summer Chrome")
+        waitFor(summerStar)
+        waitFor(summerName)
+        XCTAssertFalse(summerStar.isSelected, "Default recipes start unstarred")
+        XCTAssertLessThan(summerStar.frame.maxX, summerName.frame.minX,
+                          "The star button sits before the recipe name")
+
+        // Starring "Summer Chrome" moves it ahead of the earlier unstarred cards.
+        summerStar.click()
+        XCTAssertTrue(waitUntil(timeout: 3) { self.element("library.favorite.Summer Chrome").isSelected })
+        XCTAssertTrue(waitUntil(timeout: 3) {
+            isBefore(self.element("library.card.Summer Chrome"), self.element("library.card.Classic Cuban Negative"))
+        }, "Favorite recipes are listed first")
+
+        // The favorite state and ordering survive a relaunch.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
+        element("sidebar.library").click()
+        waitForText("toolbar.screenTitle", equals: "Recipe Library")
+        waitFor(element("library.card.Summer Chrome"))
+        XCTAssertTrue(waitUntil(timeout: 3) { self.element("library.favorite.Summer Chrome").isSelected })
+        XCTAssertTrue(waitUntil(timeout: 3) {
+            isBefore(self.element("library.card.Summer Chrome"), self.element("library.card.Classic Cuban Negative"))
+        }, "Favorite ordering is restored after relaunch")
+
+        // Removing the star returns the card to the original order.
+        element("library.favorite.Summer Chrome").click()
+        XCTAssertTrue(waitUntil(timeout: 3) { !self.element("library.favorite.Summer Chrome").isSelected })
+        XCTAssertTrue(waitUntil(timeout: 3) {
+            isBefore(self.element("library.card.Classic Cuban Negative"), self.element("library.card.Summer Chrome"))
+        }, "Unstarred recipes return to their original order")
     }
 
     // MARK: - 16. Recipe Library large image carousel
@@ -727,34 +796,34 @@ final class FujiRecipeStudioUITests: XCTestCase {
         waitForText("library.count", equals: "5 recipes")
 
         // 1. Recipe with no photos: 4:3 placeholder, no navigation or dots.
-        let placeholder = element("library.thumbnail.Cinema Evening")
+        let placeholder = element("library.thumbnail.Summer Chrome")
         waitFor(placeholder)
         XCTAssertEqual(placeholder.frame.width / placeholder.frame.height, 4.0 / 3.0, accuracy: 0.06)
-        XCTAssertFalse(element("library.carousel.dot.1.Cinema Evening").exists, "No photos → no pagination dots")
-        XCTAssertFalse(element("library.carousel.next.Cinema Evening").exists)
-        XCTAssertFalse(element("library.carousel.previous.Cinema Evening").exists)
+        XCTAssertFalse(element("library.carousel.dot.1.Summer Chrome").exists, "No photos → no pagination dots")
+        XCTAssertFalse(element("library.carousel.next.Summer Chrome").exists)
+        XCTAssertFalse(element("library.carousel.previous.Summer Chrome").exists)
 
         // 2. Recipe with one photo: large 4:3 image, no dots and no arrows.
-        let singlePhoto = element("library.thumbnail.Soft Monochrome")
+        let singlePhoto = element("library.thumbnail.Nostalgic Negative")
         waitFor(singlePhoto)
         XCTAssertEqual(singlePhoto.frame.width / singlePhoto.frame.height, 4.0 / 3.0, accuracy: 0.06)
         XCTAssertGreaterThan(singlePhoto.frame.height, 200, "The image is large and dominates the card")
-        XCTAssertFalse(element("library.carousel.dot.1.Soft Monochrome").exists, "A single photo hides the pagination dots")
-        XCTAssertFalse(element("library.carousel.next.Soft Monochrome").exists)
-        XCTAssertFalse(element("library.carousel.previous.Soft Monochrome").exists)
+        XCTAssertFalse(element("library.carousel.dot.1.Nostalgic Negative").exists, "A single photo hides the pagination dots")
+        XCTAssertFalse(element("library.carousel.next.Nostalgic Negative").exists)
+        XCTAssertFalse(element("library.carousel.previous.Nostalgic Negative").exists)
 
         // 3. Three-photo recipe: the selected cover photo (sample_02) is shown first.
-        let coastalDot1 = element("library.carousel.dot.1.Coastal Walk")
-        let coastalDot2 = element("library.carousel.dot.2.Coastal Walk")
-        let coastalDot3 = element("library.carousel.dot.3.Coastal Walk")
+        let coastalDot1 = element("library.carousel.dot.1.Classic Cuban Negative")
+        let coastalDot2 = element("library.carousel.dot.2.Classic Cuban Negative")
+        let coastalDot3 = element("library.carousel.dot.3.Classic Cuban Negative")
         waitFor(coastalDot1)
         XCTAssertTrue(coastalDot1.isSelected, "The cover photo is the initial image")
         XCTAssertFalse(coastalDot2.isSelected)
         XCTAssertFalse(coastalDot3.isSelected)
 
         // The image spans the card width and uses the 4:3 container.
-        let coastalImage = element("library.thumbnail.Coastal Walk")
-        let coastalCard = element("library.card.Coastal Walk")
+        let coastalImage = element("library.thumbnail.Classic Cuban Negative")
+        let coastalCard = element("library.card.Classic Cuban Negative")
         waitFor(coastalCard)
         XCTAssertEqual(coastalImage.frame.width / coastalImage.frame.height, 4.0 / 3.0, accuracy: 0.06)
         XCTAssertEqual(coastalImage.frame.width, coastalCard.frame.width - 20, accuracy: 5, "The image spans the card width (minus padding)")
@@ -762,19 +831,19 @@ final class FujiRecipeStudioUITests: XCTestCase {
         XCTAssertLessThan(coastalImage.frame.maxY, coastalCard.frame.maxY - 40, "Image controls never overlap the title and metadata below")
 
         // 4. Right zone → next photo; wraps from the last photo back to the first.
-        clickCenter(of: element("library.carousel.next.Coastal Walk"))
+        clickCenter(of: element("library.carousel.next.Classic Cuban Negative"))
         XCTAssertTrue(waitUntil(timeout: 2) { coastalDot2.isSelected }, "Next should move to the second photo")
         XCTAssertTrue(element("toolbar.screenTitle").exists, "Navigation zones must not open the editor or leave the Library")
         waitForText("toolbar.screenTitle", equals: "Recipe Library")
-        clickCenter(of: element("library.carousel.next.Coastal Walk"))
+        clickCenter(of: element("library.carousel.next.Classic Cuban Negative"))
         XCTAssertTrue(waitUntil(timeout: 2) { coastalDot3.isSelected })
-        clickCenter(of: element("library.carousel.next.Coastal Walk"))
+        clickCenter(of: element("library.carousel.next.Classic Cuban Negative"))
         XCTAssertTrue(waitUntil(timeout: 2) { coastalDot1.isSelected }, "Next from the last photo wraps to the first")
 
         // 5. Left zone → previous photo; wraps from the first photo to the last.
-        clickCenter(of: element("library.carousel.previous.Coastal Walk"))
+        clickCenter(of: element("library.carousel.previous.Classic Cuban Negative"))
         XCTAssertTrue(waitUntil(timeout: 2) { coastalDot3.isSelected }, "Previous from the first photo wraps to the last")
-        clickCenter(of: element("library.carousel.previous.Coastal Walk"))
+        clickCenter(of: element("library.carousel.previous.Classic Cuban Negative"))
         XCTAssertTrue(waitUntil(timeout: 2) { coastalDot2.isSelected })
 
         // 6. Clicking a dot jumps directly to that photo without opening the recipe.
@@ -786,7 +855,7 @@ final class FujiRecipeStudioUITests: XCTestCase {
 
         // 6b. Horizontal swipe on the image (trackpad click-drag) moves one photo:
         // from the last photo (dot 3) swiping left wraps to the first photo.
-        let swipeImage = element("library.thumbnail.Coastal Walk")
+        let swipeImage = element("library.thumbnail.Classic Cuban Negative")
         swipeImage.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.45))
             .press(forDuration: 0.05, thenDragTo: swipeImage.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.45)))
         XCTAssertTrue(waitUntil(timeout: 2) { coastalDot1.isSelected }, "Swiping left shows the next photo, wrapping from the last to the first")
@@ -796,24 +865,24 @@ final class FujiRecipeStudioUITests: XCTestCase {
         clickCenter(of: coastalDot1)
         XCTAssertTrue(waitUntil(timeout: 2) { coastalDot1.isSelected })
 
-        // 7. A two-photo card keeps its own current image, independent of Coastal Walk.
-        let everyDot1 = element("library.carousel.dot.1.Everyday Nostalgia")
-        let everyDot2 = element("library.carousel.dot.2.Everyday Nostalgia")
+        // 7. A two-photo card keeps its own current image, independent of Classic Cuban Negative.
+        let everyDot1 = element("library.carousel.dot.1.CubanAce")
+        let everyDot2 = element("library.carousel.dot.2.CubanAce")
         waitFor(everyDot1)
         XCTAssertTrue(everyDot1.isSelected, "Each card starts at its own cover photo")
         XCTAssertTrue(everyDot2.exists)
-        XCTAssertFalse(element("library.carousel.dot.3.Everyday Nostalgia").exists)
-        clickCenter(of: element("library.carousel.next.Everyday Nostalgia"))
+        XCTAssertFalse(element("library.carousel.dot.3.CubanAce").exists)
+        clickCenter(of: element("library.carousel.next.CubanAce"))
         XCTAssertTrue(waitUntil(timeout: 2) { everyDot2.isSelected })
         XCTAssertTrue(coastalDot1.isSelected, "Other cards keep their own image index")
         XCTAssertFalse(coastalDot3.isSelected)
         clickCenter(of: coastalDot3)
         XCTAssertTrue(waitUntil(timeout: 2) { coastalDot3.isSelected })
-        XCTAssertTrue(everyDot2.isSelected, "Changing Coastal Walk does not affect Everyday Nostalgia")
+        XCTAssertTrue(everyDot2.isSelected, "Changing Classic Cuban Negative does not affect CubanAce")
 
         // 8. Card actions still work: Open loads the recipe in the editor.
-        element("library.open.Coastal Walk").click()
+        element("library.open.Classic Cuban Negative").click()
         waitFor(element("toolbar.recipeName"))
-        XCTAssertTrue(waitUntil(timeout: 3) { (self.element("toolbar.recipeName").value as? String) == "Coastal Walk" })
+        XCTAssertTrue(waitUntil(timeout: 3) { (self.element("toolbar.recipeName").value as? String) == "Classic Cuban Negative" })
     }
 }

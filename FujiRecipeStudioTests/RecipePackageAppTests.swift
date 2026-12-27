@@ -61,6 +61,7 @@ final class RecipePackageAppTests: XCTestCase {
     func testAddSamplePhotoCompressesUpdatesCoverAndSavesSelfContainedPackage() async throws {
         let directory = makeDirectory()
         let state = makeState(directory: directory)
+        state.requestNewRecipe()
         let photoData = try TestImageFactory.jpeg(width: 2400, height: 1600, seed: 3)
         let source = sourceFile(photoData, name: "source.jpg", in: directory)
 
@@ -122,6 +123,7 @@ final class RecipePackageAppTests: XCTestCase {
     func testMultiplePhotosCoverChangeReplaceRemoveRevertAndLimit() async throws {
         let directory = makeDirectory()
         let state = makeState(directory: directory)
+        state.requestNewRecipe()
         let firstData = try TestImageFactory.jpeg(width: 2000, height: 1500, seed: 4)
         let secondData = try TestImageFactory.png(width: 1600, height: 1200, seed: 5)
         let firstURL = sourceFile(firstData, name: "first.jpg", in: directory)
@@ -213,6 +215,7 @@ final class RecipePackageAppTests: XCTestCase {
     func testSaveExportLoadSaveCyclePreservesConfigurationPhotosAndThumbnailChecksums() async throws {
         let directoryA = makeDirectory("CycleA")
         let stateA = makeState(directory: directoryA)
+        stateA.requestNewRecipe()
         stateA.setRecipeName("Package Test Recipe")
         stateA.setParameter(.filmSimulation, to: .filmSimulation(.velvia))
         stateA.setParameter(.color, to: .color(4))
@@ -312,6 +315,7 @@ final class RecipePackageAppTests: XCTestCase {
     func testLegacyReferenceImageIsAdoptedAsFirstSamplePhotoOnSave() throws {
         let directory = makeDirectory()
         let state = makeState(directory: directory)
+        state.requestNewRecipe()
         let photoData = try TestImageFactory.jpeg(width: 1600, height: 1200, seed: 21)
         let source = sourceFile(photoData, name: "legacy.png", in: directory)
 
@@ -349,6 +353,7 @@ final class RecipePackageAppTests: XCTestCase {
     func testDuplicateAndDeleteMaintainManagedPackagesWithoutRecompression() async throws {
         let directory = makeDirectory()
         let state = makeState(directory: directory)
+        state.requestNewRecipe()
         state.setRecipeName("Original Look")
         let photoURL = sourceFile(try TestImageFactory.jpeg(width: 2000, height: 1500, seed: 22), name: "p.jpg", in: directory)
         let asyncOK9 = await state.addSamplePhoto(from: photoURL)
@@ -400,6 +405,7 @@ final class RecipePackageAppTests: XCTestCase {
         var tinyCompression = ImageCompressionConfiguration.standard
         tinyCompression.targetPackageBytes = 25_000
         let state = makeState(directory: directory, compression: tinyCompression)
+        state.requestNewRecipe()
         let noisy = try TestImageFactory.jpeg(width: 2400, height: 1600, seed: 31, noisy: true)
         let noisyURL = sourceFile(noisy, name: "noisy.jpg", in: directory)
         let asyncOK10 = await state.addSamplePhoto(from: noisyURL)
@@ -454,7 +460,7 @@ final class RecipePackageAppTests: XCTestCase {
         state.importRecipe(from: degradedURL)
         XCTAssertNil(state.importErrorMessage)
         XCTAssertEqual(state.recipes.count, countBefore + 1)
-        XCTAssertEqual(state.currentRecipe.name, "Coastal Walk (imported)", "Name collision with an existing recipe gets a suffix")
+        XCTAssertEqual(state.currentRecipe.name, "Untitled (imported)", "Name collision with an existing recipe gets a suffix")
         XCTAssertEqual(state.currentRecipeAssets.photos.count, 0)
         XCTAssertNil(state.currentRecipe.coverPhotoID)
         let loadedNotice = try XCTUnwrap(state.packageNotice, "Skipped assets are reported")

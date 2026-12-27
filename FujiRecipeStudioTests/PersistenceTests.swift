@@ -104,7 +104,7 @@ final class PersistenceTests: XCTestCase {
         decoder.dateDecodingStrategy = .iso8601
         let legacy = try decoder.decode(Recipe.self, from: Data(legacyJSON.utf8))
         XCTAssertNil(legacy.referenceImageID)
-        XCTAssertEqual(legacy.previewMode, .live)
+        XCTAssertEqual(legacy.previewMode, .reference, "Reference is the default preview mode when none is stored")
 
         let referenceID = UUID()
         let recipe = Recipe(
@@ -118,6 +118,35 @@ final class PersistenceTests: XCTestCase {
         let decoded = try decoder.decode(Recipe.self, from: data)
         XCTAssertEqual(decoded.referenceImageID, referenceID)
         XCTAssertEqual(decoded.previewMode, .reference)
+    }
+
+    func testRecipeFavoriteFlagRoundTripsAndDefaultsToFalseForLegacyJSON() throws {
+        let legacyJSON = """
+        {
+          "name": "Legacy",
+          "filmSimulation": "Classic Chrome",
+          "parameters": {},
+          "createdAt": "2026-01-02T03:04:05Z",
+          "updatedAt": "2026-01-02T03:04:05Z",
+          "cameraModel": "xt4"
+        }
+        """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let legacy = try decoder.decode(Recipe.self, from: Data(legacyJSON.utf8))
+        XCTAssertFalse(legacy.isFavorite, "Recipes saved before favorites existed are not starred")
+
+        let favorite = Recipe(name: "Starred", isFavorite: true)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let encoded = try encoder.encode(favorite)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        XCTAssertEqual(object["isFavorite"] as? Bool, true)
+        let decoded = try decoder.decode(Recipe.self, from: encoded)
+        XCTAssertTrue(decoded.isFavorite)
+
+        let plain = try decoder.decode(Recipe.self, from: try encoder.encode(Recipe(name: "Plain")))
+        XCTAssertFalse(plain.isFavorite)
     }
 
     func testRecipeStoreSavesCopiesAndDeletesReferenceImages() throws {
@@ -179,7 +208,7 @@ final class PersistenceTests: XCTestCase {
 
         let recipes = store.loadRecipes()
         XCTAssertEqual(recipes.map(\.name), [
-            "Coastal Walk", "Everyday Nostalgia", "Soft Monochrome", "Golden Hour", "Cinema Evening"
+            "Classic Cuban Negative", "CubanAce", "Nostalgic Negative", "Summer Chrome", "Vibrant Astia Soft"
         ])
 
         let recipesEnvelope = try jsonObject(at: directory.appendingPathComponent("recipes.json"))
@@ -193,10 +222,11 @@ final class PersistenceTests: XCTestCase {
 
         let slots = store.loadSlots()
         XCTAssertEqual(slots.count, 7)
-        XCTAssertEqual(slots[0].recipe?.name, "Coastal Walk")
-        XCTAssertEqual(slots[1].recipe?.name, "Everyday Nostalgia")
-        XCTAssertEqual(slots[1].recipe?.filmSimulation, .nostalgicNeg)
-        XCTAssertEqual(slots[2].recipe?.filmSimulation, .acros)
+        XCTAssertEqual(slots[0].recipe?.name, "Classic Cuban Negative")
+        XCTAssertEqual(slots[1].recipe?.name, "CubanAce")
+        XCTAssertEqual(slots[1].recipe?.filmSimulation, .realaAce)
+        XCTAssertEqual(slots[2].recipe?.name, "Nostalgic Negative")
+        XCTAssertEqual(slots[2].recipe?.filmSimulation, .classicChrome)
         XCTAssertTrue(slots[3...6].allSatisfy { $0.recipe == nil })
 
         let slotsEnvelope = try jsonObject(at: directory.appendingPathComponent("slots.json"))
@@ -249,7 +279,7 @@ final class PersistenceTests: XCTestCase {
         let store = RecipeStore(directory: directory)
         let recipes = store.loadRecipes()
         XCTAssertEqual(recipes.count, SeedData.recipes().count)
-        XCTAssertEqual(recipes.first?.name, "Coastal Walk")
+        XCTAssertEqual(recipes.first?.name, "Classic Cuban Negative")
 
         let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
         let corrupt = files.filter { $0.hasPrefix("recipes.corrupt-") && $0.hasSuffix(".json") }

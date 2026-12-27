@@ -27,6 +27,21 @@ enum RecipeLibraryPagination {
         guard start < items.count else { return [] }
         return Array(items[start..<min(start + pageSize, items.count)])
     }
+
+    /// Library display order: favorite recipes first, preserving the original
+    /// relative order inside both the favorite and non-favorite groups.
+    static func favoritesFirst<T>(_ items: [T], isFavorite: (T) -> Bool) -> [T] {
+        var favorites: [T] = []
+        var others: [T] = []
+        for item in items {
+            if isFavorite(item) {
+                favorites.append(item)
+            } else {
+                others.append(item)
+            }
+        }
+        return favorites + others
+    }
 }
 
 // MARK: - Carousel rules
@@ -113,13 +128,14 @@ struct RecipeLibraryView: View {
     @State private var pageIndex = 0
 
     private var filteredRecipes: [Recipe] {
-        appState.recipes.filter { recipe in
+        let matches = appState.recipes.filter { recipe in
             let matchesSearch = searchText.isEmpty
                 || recipe.name.localizedCaseInsensitiveContains(searchText)
             let matchesFilm = filmFilter.isEmpty
                 || recipe.filmSimulation.rawValue == filmFilter
             return matchesSearch && matchesFilm
         }
+        return RecipeLibraryPagination.favoritesFirst(matches, isFavorite: { $0.isFavorite })
     }
 
     private var pageCount: Int {
@@ -583,11 +599,29 @@ private struct LibraryRecipeCard: View {
     private var infoBlock: some View {
         HStack(alignment: .center, spacing: 6) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(recipe.name)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Color.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                HStack(spacing: 5) {
+                    Button {
+                        appState.toggleFavorite(recipe.id)
+                    } label: {
+                        Image(systemName: recipe.isFavorite ? "star.fill" : "star")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(recipe.isFavorite ? Color.accent : Color.textTertiary)
+                            .frame(width: 14, height: 16)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(L(recipe.isFavorite ? "library.favorite.remove" : "library.favorite.add"))
+                    .accessibilityLabel(Text(L(recipe.isFavorite ? "library.favorite.remove" : "library.favorite.add")))
+                    .accessibilityAddTraits(recipe.isFavorite ? [.isSelected] : [])
+                    .accessibilityIdentifier("library.favorite.\(recipe.name)")
+
+                    Text(recipe.name)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Color.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .accessibilityIdentifier("library.name.\(recipe.name)")
+                }
                 Text(metadataLine)
                     .font(.system(size: 10, weight: .regular))
                     .foregroundStyle(Color.textSecondary)

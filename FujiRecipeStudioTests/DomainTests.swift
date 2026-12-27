@@ -579,4 +579,49 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(ParameterValue.sliderValue(-2.2, for: .clarity), .clarity(-2))
         XCTAssertEqual(ParameterValue.sliderValue(4.0, for: .monochromaticWC), .monochromaticWC(4))
     }
+
+    // MARK: Recipe setting slider ranges
+
+    func testRecipeSettingSliderRangesMatchSpec() {
+        let expected: [ParameterKey: ClosedRange<Double>] = [
+            .highlight: -2...4,
+            .shadow: -2...4,
+            .color: -4...4,
+            .sharpness: -4...4,
+            .clarity: -5...5,
+            .highISONR: -4...4,
+            .monochromaticWC: -9...9,
+            .monochromaticMG: -9...9
+        ]
+        for key in ParameterKey.sliderKeys {
+            let spec = ParameterSpec.spec(for: key)
+            XCTAssertTrue(spec.isSlider, "\(key) should be a slider")
+            XCTAssertEqual(spec.sliderRange, expected[key], "Unexpected slider range for \(key)")
+        }
+        XCTAssertEqual(ParameterSpec.spec(for: .highlight).step, 0.5)
+        XCTAssertEqual(ParameterSpec.spec(for: .shadow).step, 0.5)
+    }
+
+    func testRecipeSettingSlidersCoverTheirFullRange() {
+        // Integer-valued sliders (color, sharpness, clarity, high ISO NR, mono)
+        // previously fell back to a 0...1 slider range; every slider must now
+        // span its full spec range from minimum to maximum.
+        for key in [ParameterKey.highlight, .shadow, .color, .sharpness, .clarity, .highISONR, .monochromaticWC, .monochromaticMG] {
+            let range = ParameterSpec.spec(for: key).sliderRange
+            let lower = ParameterValue.sliderValue(range.lowerBound, for: key)
+            let upper = ParameterValue.sliderValue(range.upperBound, for: key)
+
+            var params = RecipeParameters()
+            params.set(lower, for: key)
+            XCTAssertEqual(params.value(for: key), lower, "Lower slider bound is outside the allowed range for \(key)")
+            params.set(upper, for: key)
+            XCTAssertEqual(params.value(for: key), upper, "Upper slider bound is outside the allowed range for \(key)")
+
+            // Values beyond the slider bounds are clamped by the model.
+            params.set(ParameterValue.sliderValue(range.lowerBound - 5, for: key), for: key)
+            XCTAssertEqual(params.value(for: key), lower, "\(key) should clamp below its minimum")
+            params.set(ParameterValue.sliderValue(range.upperBound + 5, for: key), for: key)
+            XCTAssertEqual(params.value(for: key), upper, "\(key) should clamp above its maximum")
+        }
+    }
 }

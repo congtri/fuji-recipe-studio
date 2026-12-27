@@ -64,11 +64,11 @@ final class AppStateTests: XCTestCase {
         let undo = makeUndoManager()
         state.attachUndoManager(undo)
 
-        XCTAssertEqual(state.currentRecipe.name, "Coastal Walk")
-        XCTAssertEqual(state.currentRecipe.parameters.color, 2)
+        XCTAssertEqual(state.currentRecipe.name, "Classic Cuban Negative")
+        XCTAssertEqual(state.currentRecipe.parameters.color, 4)
         XCTAssertFalse(state.isDirty)
 
-        // First event: 2 -> 3 registers one undo step.
+        // First event: 4 -> 3 registers one undo step.
         box.now = 100.0
         undo.beginUndoGrouping()
         state.setParameter(.color, to: .color(3))
@@ -79,14 +79,14 @@ final class AppStateTests: XCTestCase {
 
         // Consecutive changes to the same key inside 0.5 s are coalesced.
         box.now = 100.2
-        state.setParameter(.color, to: .color(4))
+        state.setParameter(.color, to: .color(2))
         box.now = 100.4
         state.setParameter(.color, to: .color(1))
         XCTAssertEqual(state.currentRecipe.parameters.color, 1)
 
         // A single undo restores the value from before the coalesced sequence.
         state.undo()
-        XCTAssertEqual(state.currentRecipe.parameters.color, 2)
+        XCTAssertEqual(state.currentRecipe.parameters.color, 4)
         XCTAssertFalse(state.isDirty)
 
         state.redo()
@@ -101,7 +101,7 @@ final class AppStateTests: XCTestCase {
         state.undo()
         XCTAssertEqual(state.currentRecipe.parameters.color, 1)
         state.undo()
-        XCTAssertEqual(state.currentRecipe.parameters.color, 2)
+        XCTAssertEqual(state.currentRecipe.parameters.color, 4)
     }
 
     func testUndoDoesNotCoalesceDifferentKeys() {
@@ -111,7 +111,7 @@ final class AppStateTests: XCTestCase {
         state.attachUndoManager(undo)
 
         undo.beginUndoGrouping()
-        state.setParameter(.color, to: .color(4))
+        state.setParameter(.color, to: .color(0))
         undo.endUndoGrouping()
         box.now = 200.1
         undo.beginUndoGrouping()
@@ -120,17 +120,17 @@ final class AppStateTests: XCTestCase {
         // Same key quickly after a different key is a new step because the last key changed.
         box.now = 200.2
         undo.beginUndoGrouping()
-        state.setParameter(.color, to: .color(0))
+        state.setParameter(.color, to: .color(3))
         undo.endUndoGrouping()
 
-        XCTAssertEqual(state.currentRecipe.parameters.color, 0)
+        XCTAssertEqual(state.currentRecipe.parameters.color, 3)
         XCTAssertEqual(state.currentRecipe.parameters.sharpness, 2)
         state.undo()
+        XCTAssertEqual(state.currentRecipe.parameters.color, 0)
+        state.undo()
+        XCTAssertEqual(state.currentRecipe.parameters.sharpness, 0)
+        state.undo()
         XCTAssertEqual(state.currentRecipe.parameters.color, 4)
-        state.undo()
-        XCTAssertEqual(state.currentRecipe.parameters.sharpness, -1)
-        state.undo()
-        XCTAssertEqual(state.currentRecipe.parameters.color, 2)
     }
 
     func testUndoHandlesWBShiftAndFilmSimulation() {
@@ -149,13 +149,13 @@ final class AppStateTests: XCTestCase {
         undo.endUndoGrouping()
         XCTAssertEqual(state.currentRecipe.filmSimulation, .acros)
         state.undo()
-        XCTAssertEqual(state.currentRecipe.filmSimulation, .classicChrome)
+        XCTAssertEqual(state.currentRecipe.filmSimulation, .classicNeg)
         state.redo()
         XCTAssertEqual(state.currentRecipe.filmSimulation, .acros)
         state.revert()
-        XCTAssertEqual(state.currentRecipe.parameters.wbShiftR, 3)
-        XCTAssertEqual(state.currentRecipe.parameters.wbShiftB, -4)
-        XCTAssertEqual(state.currentRecipe.filmSimulation, .classicChrome)
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftR, 4)
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftB, -5)
+        XCTAssertEqual(state.currentRecipe.filmSimulation, .classicNeg)
         XCTAssertFalse(state.isDirty)
     }
 
@@ -163,10 +163,10 @@ final class AppStateTests: XCTestCase {
 
     func testMissingParameterAccessorsReturnTypedValues() {
         let (state, _) = makeState()
-        XCTAssertEqual(state.value(for: .color), .color(2))
-        XCTAssertEqual(state.value(for: .highlight), .highlight(1))
-        XCTAssertEqual(state.value(for: .wbShift), .wbShift(r: 3, b: -4))
-        XCTAssertEqual(state.value(for: .filmSimulation), .filmSimulation(.classicChrome))
+        XCTAssertEqual(state.value(for: .color), .color(4))
+        XCTAssertEqual(state.value(for: .highlight), .highlight(-2))
+        XCTAssertEqual(state.value(for: .wbShift), .wbShift(r: 4, b: -5))
+        XCTAssertEqual(state.value(for: .filmSimulation), .filmSimulation(.classicNeg))
         XCTAssertTrue(state.isSupported(.clarity))
         XCTAssertFalse(state.isSupported(.areaOptimalDRange))
     }
@@ -197,7 +197,7 @@ final class AppStateTests: XCTestCase {
         XCTAssertFalse(state.isSupported(.clarity))
         // Stored value is kept in memory even though the control is unsupported.
         XCTAssertEqual(state.currentRecipe.parameters.clarity, 5)
-        XCTAssertEqual(state.currentRecipe.parameters.wbShiftR, 3)
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftR, 4)
         XCTAssertEqual(state.cameraModel, .xt3)
     }
 
@@ -213,11 +213,11 @@ final class AppStateTests: XCTestCase {
 
     func testRevertRestoresSavedValuesAndGeneration() {
         let (state, _) = makeState()
-        state.setParameter(.color, to: .color(4))
+        state.setParameter(.color, to: .color(1))
         state.setEditorGeneration(.gen3)
         XCTAssertTrue(state.isDirty)
         state.revert()
-        XCTAssertEqual(state.currentRecipe.parameters.color, 2)
+        XCTAssertEqual(state.currentRecipe.parameters.color, 4)
         XCTAssertEqual(state.editorGeneration, .gen4)
         XCTAssertEqual(state.cameraModel, .xt4)
         XCTAssertFalse(state.isDirty)
@@ -257,25 +257,25 @@ final class AppStateTests: XCTestCase {
 
     func testUnsavedChangesPromptSaveDiscardCancel() {
         let (state, _) = makeState()
-        state.setParameter(.color, to: .color(4))
+        state.setParameter(.color, to: .color(0))
         XCTAssertTrue(state.isDirty)
 
         // Cancel keeps editing the dirty recipe.
         state.requestOpen(state.recipes[1])
         XCTAssertNotNil(state.unsavedPrompt)
         XCTAssertEqual(state.unsavedPrompt?.action, .open(state.recipes[1]))
-        XCTAssertEqual(state.currentRecipe.name, "Coastal Walk")
+        XCTAssertEqual(state.currentRecipe.name, "Classic Cuban Negative")
         state.resolveUnsavedPrompt(.cancel)
         XCTAssertNil(state.unsavedPrompt)
-        XCTAssertEqual(state.currentRecipe.name, "Coastal Walk")
+        XCTAssertEqual(state.currentRecipe.name, "Classic Cuban Negative")
         XCTAssertTrue(state.isDirty)
 
         // Discard opens the target without saving the edit.
         state.requestOpen(state.recipes[1])
         state.resolveUnsavedPrompt(.discard)
-        XCTAssertEqual(state.currentRecipe.name, "Everyday Nostalgia")
+        XCTAssertEqual(state.currentRecipe.name, "CubanAce")
         XCTAssertFalse(state.isDirty)
-        XCTAssertEqual(state.recipes[0].parameters.color, 2)
+        XCTAssertEqual(state.recipes[0].parameters.color, 4)
 
         // Save saves the open recipe first, then performs the pending action.
         state.setParameter(.color, to: .color(-3))
@@ -294,7 +294,7 @@ final class AppStateTests: XCTestCase {
         state.setParameter(.color, to: .color(0))
         state.requestOpen(state.recipes[2])
         XCTAssertNil(state.unsavedPrompt)
-        XCTAssertEqual(state.currentRecipe.name, "Soft Monochrome")
+        XCTAssertEqual(state.currentRecipe.name, "Nostalgic Negative")
         XCTAssertEqual(state.recipes[0].parameters.color, 0)
         XCTAssertFalse(state.isDirty)
     }
@@ -317,20 +317,71 @@ final class AppStateTests: XCTestCase {
         let original = state.recipes[0]
         let copy = state.duplicate(original)
         XCTAssertNotEqual(copy.id, original.id)
-        XCTAssertEqual(copy.name, "Coastal Walk (copy)")
+        XCTAssertEqual(copy.name, "Classic Cuban Negative (copy)")
         XCTAssertEqual(copy.filmSimulation, original.filmSimulation)
         XCTAssertEqual(copy.parameters, original.parameters)
         XCTAssertEqual(copy.cameraModel, original.cameraModel)
         XCTAssertEqual(state.recipes.count, 6)
         XCTAssertEqual(state.recipes[1].id, copy.id)
-        XCTAssertEqual(state.recipes[1].name, "Coastal Walk (copy)")
+        XCTAssertEqual(state.recipes[1].name, "Classic Cuban Negative (copy)")
 
         // Duplicating the open dirty recipe copies the edited values.
         state.setParameter(.color, to: .color(-1))
         let dirtyCopy = state.duplicate(state.currentRecipe)
         XCTAssertEqual(dirtyCopy.parameters.color, -1)
-        XCTAssertEqual(dirtyCopy.name, "Coastal Walk (copy)")
+        XCTAssertEqual(dirtyCopy.name, "Classic Cuban Negative (copy)")
         XCTAssertEqual(state.currentRecipe.parameters.color, -1)
+    }
+
+    // MARK: - Favorites
+
+    @MainActor
+    func testToggleFavoritePersistsAndDoesNotDirtyOpenRecipe() throws {
+        let (state, directory) = makeState()
+        let first = state.recipes[0]
+        let second = state.recipes[1]
+        XCTAssertFalse(state.recipes[0].isFavorite)
+
+        state.toggleFavorite(first.id)
+        XCTAssertTrue(state.recipes[0].isFavorite)
+        XCTAssertTrue(state.currentRecipe.isFavorite)
+        XCTAssertFalse(state.isDirty, "Starring is library metadata, not an unsaved edit")
+        state.flushPendingSaves()
+
+        let reloaded = RecipeStore(directory: directory).loadRecipes()
+        XCTAssertEqual(reloaded.first(where: { $0.id == first.id })?.isFavorite, true)
+        XCTAssertEqual(reloaded.map(\.id), state.recipes.map(\.id))
+
+        // Favoriting a recipe that is not open does not change the editor recipe.
+        state.requestOpen(second)
+        XCTAssertEqual(state.currentRecipe.id, second.id)
+        state.toggleFavorite(first.id)
+        XCTAssertEqual(state.recipes.first(where: { $0.id == first.id })?.isFavorite, false)
+        XCTAssertEqual(state.currentRecipe.id, second.id)
+        XCTAssertFalse(state.currentRecipe.isFavorite)
+        XCTAssertFalse(state.isDirty)
+
+        // Toggling the open recipe while it has unsaved edits keeps the edits
+        // dirty, and reverting the edits keeps the favorite flag.
+        state.setParameter(.color, to: .color(0))
+        XCTAssertTrue(state.isDirty)
+        state.toggleFavorite(second.id)
+        XCTAssertTrue(state.currentRecipe.isFavorite)
+        XCTAssertEqual(state.recipes.first(where: { $0.id == second.id })?.isFavorite, true)
+        XCTAssertTrue(state.isDirty)
+        state.revert()
+        XCTAssertTrue(state.currentRecipe.isFavorite)
+        XCTAssertFalse(state.isDirty)
+    }
+
+    @MainActor
+    func testDuplicateRecipeCopiesFavoriteFlag() {
+        let (state, _) = makeState()
+        let original = state.recipes[0]
+        state.toggleFavorite(original.id)
+        let copy = state.duplicate(state.recipes[0])
+        XCTAssertTrue(copy.isFavorite)
+        XCTAssertEqual(state.recipes.filter(\.isFavorite).map(\.id), [original.id, copy.id])
     }
 
     // MARK: - Profiles
@@ -506,24 +557,24 @@ final class AppStateTests: XCTestCase {
         XCTAssertEqual(state.editorGeneration.rawValue, 2)
 
         try await state.writeToSlot(3)
-        XCTAssertEqual(state.slots[3].recipe?.name, "Coastal Walk")
-        XCTAssertEqual(state.slots[3].recipe?.filmSimulation, .classicChrome)
-        XCTAssertEqual(state.transferStatus, "Wrote \"Coastal Walk\" (16 settings) to C4.")
+        XCTAssertEqual(state.slots[3].recipe?.name, "Classic Cuban Negative")
+        XCTAssertEqual(state.slots[3].recipe?.filmSimulation, .classicNeg)
+        XCTAssertEqual(state.transferStatus, "Wrote \"Classic Cuban Negative\" (16 settings) to C4.")
         XCTAssertFalse(state.transferStatusIsError)
         XCTAssertFalse(state.isDirty)
         XCTAssertEqual(state.usedSlotCount, 4)
 
         // The stub transport received the sanitized snapshot.
         let stubSlots = try await transport.readSlots()
-        XCTAssertEqual(stubSlots[3].recipe?.name, "Coastal Walk")
+        XCTAssertEqual(stubSlots[3].recipe?.name, "Classic Cuban Negative")
         XCTAssertEqual(stubSlots[3].recipe?.parameters, state.slots[3].recipe?.parameters)
 
         // Writing does not change isDirty.
-        state.setParameter(.color, to: .color(4))
+        state.setParameter(.color, to: .color(1))
         XCTAssertTrue(state.isDirty)
         try await state.writeToSlot(4)
         XCTAssertTrue(state.isDirty)
-        XCTAssertEqual(state.transferStatus, "Wrote \"Coastal Walk\" (16 settings) to C5.")
+        XCTAssertEqual(state.transferStatus, "Wrote \"Classic Cuban Negative\" (16 settings) to C5.")
         XCTAssertEqual(state.usedSlotCount, 5)
     }
 
@@ -532,7 +583,7 @@ final class AppStateTests: XCTestCase {
         let (state, _) = makeState(transport: transport)
         state.setParameter(.filmSimulation, to: .filmSimulation(.acros))
         try await state.writeToSlot(3)
-        XCTAssertEqual(state.transferStatus, "Wrote \"Coastal Walk\" (18 settings) to C4.")
+        XCTAssertEqual(state.transferStatus, "Wrote \"Classic Cuban Negative\" (18 settings) to C4.")
         XCTAssertEqual(state.slots[3].recipe?.filmSimulation, .acros)
     }
 
@@ -554,12 +605,12 @@ final class AppStateTests: XCTestCase {
         state.requestWriteToSlot(0)
         XCTAssertEqual(state.screen, .transfer)
         XCTAssertEqual(state.pendingOverwrite?.slotIndex, 0)
-        XCTAssertEqual(state.pendingOverwrite?.existingName, "Coastal Walk")
-        XCTAssertEqual(state.slots[0].recipe?.filmSimulation, .classicChrome, "Slot is unchanged until confirmed")
+        XCTAssertEqual(state.pendingOverwrite?.existingName, "Classic Cuban Negative")
+        XCTAssertEqual(state.slots[0].recipe?.filmSimulation, .classicNeg, "Slot is unchanged until confirmed")
 
         state.cancelOverwrite()
         XCTAssertNil(state.pendingOverwrite)
-        XCTAssertEqual(state.slots[0].recipe?.filmSimulation, .classicChrome)
+        XCTAssertEqual(state.slots[0].recipe?.filmSimulation, .classicNeg)
 
         // Change the film to ACROS, request again, and confirm.
         state.setEditorGeneration(.gen4)
@@ -573,7 +624,7 @@ final class AppStateTests: XCTestCase {
             try? await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertEqual(state.slots[0].recipe?.filmSimulation, .acros)
-        XCTAssertEqual(state.transferStatus, "Wrote \"Coastal Walk\" (18 settings) to C1.")
+        XCTAssertEqual(state.transferStatus, "Wrote \"Classic Cuban Negative\" (18 settings) to C1.")
     }
 
     func testConfirmOverwriteSettingOffWritesWithoutSheet() async throws {
@@ -585,7 +636,7 @@ final class AppStateTests: XCTestCase {
         for _ in 0..<50 where state.slots[3].recipe == nil {
             try? await Task.sleep(for: .milliseconds(20))
         }
-        XCTAssertEqual(state.slots[3].recipe?.name, "Coastal Walk")
+        XCTAssertEqual(state.slots[3].recipe?.name, "Classic Cuban Negative")
         XCTAssertEqual(state.transferStatusIsError, false)
     }
 
@@ -673,12 +724,13 @@ final class AppStateTests: XCTestCase {
         XCTAssertFalse(state.isDirty)
         XCTAssertNil(state.store.referenceImageURL(for: secondID))
 
-        // Clearing switches back to the live sample preview; reverting restores it.
-        state.setPreviewMode(.reference)
+        // Clearing returns to the recipe's sample image and keeps the current
+        // preview mode (Reference by default); reverting restores the photo.
+        XCTAssertEqual(state.currentRecipe.previewMode, .reference)
         state.clearReferenceImage()
         XCTAssertNil(state.currentRecipe.referenceImageID)
         XCTAssertNil(state.currentReferenceImageURL)
-        XCTAssertEqual(state.currentRecipe.previewMode, .live)
+        XCTAssertEqual(state.currentRecipe.previewMode, .reference)
         XCTAssertTrue(state.isDirty)
         state.revert()
         XCTAssertEqual(state.currentRecipe.referenceImageID, firstID)
@@ -692,24 +744,74 @@ final class AppStateTests: XCTestCase {
 
     func testPreviewModeSwitchMarksDirtyAndPersistsWithRecipe() throws {
         let (state, directory) = makeState()
-        XCTAssertEqual(state.currentRecipe.previewMode, .live)
+        XCTAssertEqual(state.currentRecipe.previewMode, .reference, "Reference is the default preview mode")
         XCTAssertFalse(state.isDirty)
 
-        state.setPreviewMode(.reference)
-        XCTAssertEqual(state.currentRecipe.previewMode, .reference)
+        // Switching to Live marks the recipe dirty.
+        state.setPreviewMode(.live)
+        XCTAssertEqual(state.currentRecipe.previewMode, .live)
         XCTAssertTrue(state.isDirty)
 
         state.save()
         XCTAssertFalse(state.isDirty)
         state.flushPendingSaves()
         let reloaded = RecipeStore(directory: directory).loadRecipes()
-        XCTAssertEqual(reloaded[0].previewMode, .reference)
+        XCTAssertEqual(reloaded[0].previewMode, .live, "An explicit mode choice is saved with the recipe")
 
-        state.setPreviewMode(.live)
+        // Reset restores the last saved snapshot (Live here).
+        state.setPreviewMode(.reference)
         XCTAssertTrue(state.isDirty)
         state.revert()
-        XCTAssertEqual(state.currentRecipe.previewMode, .reference)
+        XCTAssertEqual(state.currentRecipe.previewMode, .live)
         XCTAssertFalse(state.isDirty)
+    }
+
+    func testEditorAlwaysOpensRecipesWithReferenceAsDefaultPreviewMode() throws {
+        let (state, directory) = makeState()
+        XCTAssertEqual(state.currentRecipe.previewMode, .reference)
+
+        // Store a recipe with Live saved, and the next recipe with Reference.
+        state.setPreviewMode(.live)
+        state.save()
+        let second = state.recipes[1]
+        state.requestOpen(second)
+        XCTAssertEqual(state.currentRecipe.id, second.id)
+        XCTAssertEqual(state.currentRecipe.previewMode, .reference, "Opening a recipe starts in Reference mode")
+        state.setPreviewMode(.live)
+        state.save()
+        state.flushPendingSaves()
+
+        let stored = RecipeStore(directory: directory).loadRecipes()
+        XCTAssertEqual(stored[0].previewMode, .live)
+        XCTAssertEqual(stored[1].previewMode, .live)
+
+        // A fresh session (app relaunch) opens the first recipe in Reference mode,
+        // without marking it dirty or touching the stored data.
+        let relaunched = AppState(
+            store: RecipeStore(directory: directory),
+            transport: StubCameraTransport(connectionDelay: .zero),
+            autoConnect: false
+        )
+        XCTAssertEqual(relaunched.currentRecipe.id, stored[0].id)
+        XCTAssertEqual(relaunched.currentRecipe.previewMode, .reference, "The editor always opens with Reference as the default")
+        XCTAssertFalse(relaunched.isDirty)
+
+        // Reopening the other recipe (saved as Live) also starts at Reference,
+        // and Reset restores that same Reference snapshot rather than Live.
+        relaunched.requestOpen(stored[1])
+        XCTAssertEqual(relaunched.currentRecipe.id, stored[1].id)
+        XCTAssertEqual(relaunched.currentRecipe.previewMode, .reference, "Reopening a stored Live recipe still defaults to Reference")
+        XCTAssertFalse(relaunched.isDirty)
+        relaunched.setPreviewMode(.live)
+        XCTAssertTrue(relaunched.isDirty)
+        relaunched.revert()
+        XCTAssertEqual(relaunched.currentRecipe.previewMode, .reference)
+        XCTAssertFalse(relaunched.isDirty)
+
+        // New recipes also start in Reference mode.
+        relaunched.requestNewRecipe()
+        XCTAssertEqual(relaunched.currentRecipe.previewMode, .reference)
+        XCTAssertEqual(Recipe(name: "Fresh").previewMode, .reference)
     }
 
     func testInvalidReferenceImageIsRejected() throws {
@@ -760,7 +862,7 @@ final class AppStateTests: XCTestCase {
         XCTAssertNil(state.importErrorMessage)
         XCTAssertEqual(state.currentRecipe.name, "Shared Look")
         XCTAssertNil(state.currentRecipe.referenceImageID, "A shared recipe JSON cannot carry another machine's local image file")
-        XCTAssertEqual(state.currentRecipe.previewMode, .live)
+        XCTAssertEqual(state.currentRecipe.previewMode, .reference, "Imported recipes open with the default Reference preview")
     }
 
     // MARK: - Import & persistence

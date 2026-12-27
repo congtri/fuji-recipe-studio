@@ -208,7 +208,9 @@ final class AppState {
         self.editorGeneration = generation
         self.cameraModel = generation.representativeModel
 
-        let loadedRecipes = store.loadRecipes()
+        // The editor always opens recipes in Reference preview mode, so any
+        // stored mode is reset to the default when the app starts.
+        let loadedRecipes = store.loadRecipes().map(Self.withDefaultPreviewMode)
         self.recipes = loadedRecipes
         let catalog = service.loadAssetsCatalog()
         self.recipeAssets = catalog
@@ -228,6 +230,18 @@ final class AppState {
         self.selectedProfileID = self.profiles.first(where: { $0.isDefault })?.id ?? self.profiles.first?.id
         self.selectedSlotIndex = 3
 
+        // First launch: restore the embedded photos and thumbnails of the
+        // bundled default recipes from their `.frecipe` packages.
+        if DefaultRecipeSeeder.seedMissingDefaultAssets(
+            recipes: &recipes,
+            recipeAssets: &recipeAssets,
+            packageService: service
+        ), let updated = recipes.first(where: { $0.id == currentRecipe.id }) {
+            currentRecipe = updated
+            savedSnapshot = updated
+            savedAssetsSnapshot = recipeAssets[updated.id] ?? RecipeAssets(recipeID: updated.id)
+        }
+
         #if DEBUG
         seedUIFixtureIfNeeded()
         #endif
@@ -239,15 +253,16 @@ final class AppState {
 
     #if DEBUG
     /// UI-test-only fixture selected with `FUJI_RECIPE_STUDIO_UI_FIXTURE=carousel`.
-    /// Seeds the demo recipes with embedded sample photos so the Recipe Library
-    /// carousel can be exercised end to end:
-    ///   - recipes[0] "Coastal Walk": 3 photos, cover is sample_02
-    ///   - recipes[1] "Everyday Nostalgia": 2 photos, cover is sample_01
-    ///   - recipes[2] "Soft Monochrome": 1 photo
+    /// Replaces the default recipe assets with small deterministic photo sets so
+    /// the Recipe Library carousel can be exercised end to end (including the
+    /// partial-photo edge cases):
+    ///   - recipes[0] "Classic Cuban Negative": 3 photos, cover is sample_02
+    ///   - recipes[1] "CubanAce": 2 photos, cover is sample_01
+    ///   - recipes[2] "Nostalgic Negative": 1 photo
     ///   - remaining recipes: no photos (placeholder)
     private func seedUIFixtureIfNeeded() {
         guard ProcessInfo.processInfo.environment["FUJI_RECIPE_STUDIO_UI_FIXTURE"] == "carousel",
-              !recipes.isEmpty else {
+              recipes.count >= 5 else {
             return
         }
         func imageData(_ name: String) -> Data? {
@@ -255,16 +270,30 @@ final class AppState {
                 ?? Bundle.main.url(forResource: name, withExtension: "jpg", subdirectory: "SampleImages")
             return url.flatMap { try? Data(contentsOf: $0) }
         }
-        let plan: [(index: Int, photos: [String], coverID: String)] = [
+        let plan: [(index: Int, photos: [String], coverID: String?)] = [
             (0, ["sample_01", "sample_02", "sample_03"], "sample_02"),
             (1, ["sample_01", "sample_02"], "sample_01"),
-            (2, ["sample_03"], "sample_03")
+            (2, ["sample_03"], "sample_03"),
+            (3, [], nil),
+            (4, [], nil)
         ]
         var changed = false
         for item in plan where recipes.indices.contains(item.index) {
             let recipeID = recipes[item.index].id
-            if let existing = recipeAssets[recipeID], !existing.photos.isEmpty { continue }
             var recipe = recipes[item.index]
+            packageService.removeAssets(for: recipeID)
+            recipeAssets[recipeID] = nil
+            if item.photos.isEmpty {
+                recipe.coverPhotoID = nil
+                recipes[item.index] = recipe
+                if currentRecipe.id == recipeID {
+                    currentRecipe = recipe
+                    savedSnapshot = recipe
+                    savedAssetsSnapshot = RecipeAssets(recipeID: recipeID)
+                }
+                changed = true
+                continue
+            }
             var assets = RecipeAssets(recipeID: recipeID)
             for name in item.photos {
                 guard let data = imageData(name),
@@ -274,7 +303,7 @@ final class AppState {
                 assets = added.assets
             }
             guard !assets.photos.isEmpty else { continue }
-            recipe.coverPhotoID = assets.photo(id: item.coverID) != nil ? item.coverID : assets.photos.first?.id
+            recipe.coverPhotoID = item.coverID.flatMap { assets.photo(id: $0) != nil ? $0 : nil } ?? assets.photos.first?.id
             assets = (try? packageService.refreshAssetsAfterCoverChange(assets: assets, coverPhotoID: recipe.coverPhotoID)) ?? assets
             guard let saved = try? packageService.save(recipe: recipe, assets: assets) else { continue }
             recipes[item.index] = saved.recipe
@@ -408,6 +437,25 @@ final class AppState {
 
     func hasRecipe(named name: String) -> Bool {
         recipes.contains { $0.name == name }
+    }
+
+    /// Stars or unstars a saved recipe. Favorite recipes are listed first in
+    /// the Recipe Library. The change is persisted immediately and never marks
+    /// an open recipe as having unsaved parameter edits.
+    func toggleFavorite(_ recipeID: UUID) {
+        guard let index = recipes.firstIndex(where: { $0.id == recipeID }) else { return }
+        let isFavorite = !recipes[index].isFavorite
+        recipes[index].isFavorite = isFavorite
+        if currentRecipe.id == recipeID {
+            currentRecipe.isFavorite = isFavorite
+            savedSnapshot.isFavorite = isFavorite
+            recomputeDirty()
+        }
+        // Persist the star immediately (rather than through the 500 ms
+        // debounce) so a quick quit never loses the favorite state.
+        saveTasks["recipes"]?.cancel()
+        saveTasks["recipes"] = nil
+        store.saveRecipesSync(recipes)
     }
 
     // MARK: Parameter editing
@@ -574,12 +622,20 @@ final class AppState {
         recomputeDirty()
     }
 
-    /// Returns the current recipe to the generated live sample preview.
+    /// Clears the custom reference photo. The preview falls back to the
+    /// recipe's sample image in the current mode (Reference by default).
     func clearReferenceImage() {
-        guard currentRecipe.referenceImageID != nil || currentRecipe.previewMode != .live else { return }
+        guard currentRecipe.referenceImageID != nil else { return }
         currentRecipe.referenceImageID = nil
-        currentRecipe.previewMode = .live
         recomputeDirty()
+    }
+
+    /// Reference is the default preview mode whenever a recipe is loaded into
+    /// the editor, whatever mode was stored with the recipe.
+    private static func withDefaultPreviewMode(_ recipe: Recipe) -> Recipe {
+        var copy = recipe
+        copy.previewMode = .reference
+        return copy
     }
 
     private func cleanupReferenceImages() {
@@ -726,10 +782,10 @@ final class AppState {
             }
         }
         // A legacy single reference photo and the embedded sample photos use
-        // the same preview; importing a sample photo retires the legacy override.
+        // the same preview; importing a sample photo retires the legacy override
+        // and keeps the current preview mode (Reference by default).
         if currentRecipe.referenceImageID != nil {
             currentRecipe.referenceImageID = nil
-            currentRecipe.previewMode = .live
         }
         recomputeDirty()
     }
@@ -952,7 +1008,11 @@ final class AppState {
     }
 
     private func performOpen(_ recipe: Recipe) {
-        let target = recipes.first(where: { $0.id == recipe.id }) ?? recipe
+        var target = recipes.first(where: { $0.id == recipe.id }) ?? recipe
+        target.previewMode = .reference
+        if let index = recipes.firstIndex(where: { $0.id == target.id }) {
+            recipes[index].previewMode = .reference
+        }
         currentRecipe = target
         savedSnapshot = target
         savedAssetsSnapshot = assets(for: target.id)
@@ -1002,7 +1062,8 @@ final class AppState {
             cameraModel: base.cameraModel,
             referenceImageID: copiedReferenceID,
             previewMode: base.previewMode,
-            coverPhotoID: base.coverPhotoID
+            coverPhotoID: base.coverPhotoID,
+            isFavorite: base.isFavorite
         )
         // Sample photos and thumbnail are copied as files, so no recompression
         // or thumbnail regeneration happens for the duplicate.
@@ -1096,7 +1157,7 @@ final class AppState {
 
             recipe.id = UUID()
             recipe.referenceImageID = nil
-            recipe.previewMode = .live
+            recipe.previewMode = .reference
             let now = Date()
             recipe.createdAt = now
             recipe.updatedAt = now
@@ -1120,6 +1181,8 @@ final class AppState {
             var recipe = loaded.recipe
             recipe.id = newID
             recipe.referenceImageID = nil
+            // Imported recipes open in the editor with the default Reference preview.
+            recipe.previewMode = .reference
             let now = Date()
             recipe.createdAt = now
             recipe.updatedAt = now

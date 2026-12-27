@@ -295,6 +295,8 @@ T = {
     ),
 
     # Recipe Library
+    "library.favorite.add": ("Add to favorites", "Thêm vào yêu thích"),
+    "library.favorite.remove": ("Remove from favorites", "Bỏ khỏi yêu thích"),
     "library.hint": ("All your saved recipes", "Tất cả công thức đã lưu của bạn"),
     "library.nextImage": ("Next photo", "Ảnh tiếp theo"),
     "library.nextPage": ("Next page", "Trang sau"),

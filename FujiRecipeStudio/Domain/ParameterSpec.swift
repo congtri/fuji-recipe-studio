@@ -140,6 +140,16 @@ struct ParameterSpec: Sendable {
 
     var isSlider: Bool { control == .slider }
 
+    /// Closed range used by the Recipe settings sliders. Double-valued sliders
+    /// (Highlight, Shadow) use `doubleRange`; integer-valued sliders (Color,
+    /// Sharpness, Clarity, High ISO NR, Monochromatic Color) use `intRange`
+    /// converted to `Double` so the slider spans the full spec range.
+    var sliderRange: ClosedRange<Double> {
+        if let doubleRange { return doubleRange }
+        if let intRange { return Double(intRange.lowerBound)...Double(intRange.upperBound) }
+        return 0...1
+    }
+
     static func spec(for key: ParameterKey) -> ParameterSpec {
         switch key {
         case .filmSimulation:

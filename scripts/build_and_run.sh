@@ -7,6 +7,10 @@ ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 CONFIGURATION="Debug"
 USE_STUB=0
 VERBOSE=0
+# Build outside the repository so a checkout under ~/Documents (or Desktop /
+# Downloads) does not make the sandboxed app trigger the macOS "access files in
+# your Documents folder" prompt. Override with FUJI_RECIPE_STUDIO_DERIVED_DATA.
+DERIVED_DATA="${FUJI_RECIPE_STUDIO_DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData/FujiRecipeStudio-Build}"
 
 usage() {
     cat <<EOF
@@ -80,17 +84,17 @@ if [ "$VERBOSE" -eq 1 ]; then
         -scheme FujiRecipeStudio \
         -configuration "$CONFIGURATION" \
         -destination "$DESTINATION" \
-        -derivedDataPath "$ROOT/build/DerivedData"
+        -derivedDataPath "$DERIVED_DATA"
 else
     xcodebuild build -quiet \
         -project "$ROOT/FujiRecipeStudio.xcodeproj" \
         -scheme FujiRecipeStudio \
         -configuration "$CONFIGURATION" \
         -destination "$DESTINATION" \
-        -derivedDataPath "$ROOT/build/DerivedData"
+        -derivedDataPath "$DERIVED_DATA"
 fi
 
-APP_PATH="$ROOT/build/DerivedData/Build/Products/$CONFIGURATION/FujiRecipeStudio.app"
+APP_PATH="$DERIVED_DATA/Build/Products/$CONFIGURATION/FujiRecipeStudio.app"
 if [ ! -d "$APP_PATH" ]; then
     echo "error: Build succeeded but app was not found at: $APP_PATH" >&2
     exit 1
@@ -105,6 +109,20 @@ if pgrep -x FujiRecipeStudio >/dev/null 2>&1; then
         fi
         sleep 0.2
     done
+fi
+
+# macOS caches app icons per bundle path in LaunchServices and the Dock. A
+# rebuild at the same path (for example after the icon artwork changed) can
+# keep showing the previous icon, so re-register the bundle, bump its timestamp
+# and restart the Dock before opening the app.
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+if [ -x "$LSREGISTER" ]; then
+    "$LSREGISTER" -f "$APP_PATH" >/dev/null 2>&1 || true
+fi
+touch "$APP_PATH"
+if pgrep -x Dock >/dev/null 2>&1; then
+    killall Dock >/dev/null 2>&1 || true
+    sleep 1
 fi
 
 if [ "$USE_STUB" -eq 1 ]; then

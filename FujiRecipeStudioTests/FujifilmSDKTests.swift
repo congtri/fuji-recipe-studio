@@ -928,10 +928,10 @@ final class FujifilmSDKTests: XCTestCase {
         try await state.writeToSlot(3)
         XCTAssertEqual(
             state.transferStatus,
-            "Wrote \"Coastal Walk\" (2 settings) to C4. Skipped by camera: Clarity, WC (Warm–Cool)."
+            "Wrote \"Classic Cuban Negative\" (2 settings) to C4. Skipped by camera: Clarity, WC (Warm–Cool)."
         )
         XCTAssertFalse(state.transferStatusIsError)
-        XCTAssertEqual(state.slots[3].recipe?.name, "Coastal Walk")
+        XCTAssertEqual(state.slots[3].recipe?.name, "Classic Cuban Negative")
     }
 
     // MARK: Live SDK resources

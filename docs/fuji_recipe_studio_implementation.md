@@ -186,6 +186,7 @@ struct Recipe: Identifiable, Codable, Equatable {
     var parameters: RecipeParameters
     var createdAt: Date
     var updatedAt: Date
+    var isFavorite: Bool = false   // starred in Recipe Library; favorites are listed first
 }
 ```
 
@@ -268,16 +269,36 @@ struct SlotRecipe: Codable, Equatable {
 }
 ```
 
-Default slots for first run (demo data; the first launch may seed these, and the user can clear them):
+Default slots for first run (seeded from the first three default recipes; the user can clear them):
 
 | Slot | Name | Film simulation |
 |---|---|---|
-| C1 | Coastal Walk | Classic Chrome |
-| C2 | Everyday Nostalgia | Nostalgic Neg. |
-| C3 | Soft Monochrome | ACROS |
+| C1 | Classic Cuban Negative | Classic Neg. |
+| C2 | CubanAce | REALA ACE |
+| C3 | Nostalgic Negative | Classic Chrome |
 | C4–C7 | empty | — |
 
 Seed data should be marked as demo in the data file so it can be removed.
+
+### 4.4.1 Default recipes
+
+The first launch seeds five default recipes whose configurations are defined in
+`Domain/SeedData.swift` and whose embedded sample photos and library thumbnails
+come from the bundled `.frecipe` packages in `Resources/DefaultRecipes/`:
+
+| Recipe | Film simulation | Camera model | Photos |
+|---|---|---|---|
+| Classic Cuban Negative | Classic Neg. | X-T4 | 6 |
+| CubanAce | REALA ACE | X-T5 | 6 |
+| Nostalgic Negative | Classic Chrome | X-Pro3 | 8 |
+| Summer Chrome | Classic Chrome | X-T4 | 6 |
+| Vibrant Astia Soft | ASTIA / Soft | X-T4 | 6 |
+
+`DefaultRecipeSeeder` installs each package into managed storage
+(`RecipeAssets/<recipeID>/`) when the matching default recipe id has no assets
+yet, so later launches, edits, deletions and imported copies are left alone.
+The same `.frecipe` files can also be imported manually through **Import** or
+**File ▸ Open…**.
 
 ### 4.5 CameraProfile
 

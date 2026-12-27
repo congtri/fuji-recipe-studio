@@ -53,7 +53,7 @@ Quickest way to build and open the app for testing:
 ./scripts/build_and_run.sh --stub   # demo transport, auto-connects X-T4
 ```
 
-The script installs the SDK first if needed, builds with `xcodebuild`, closes any already-running app instance, and opens the newly built app. Use `--release` for a Release build, `--verbose` for full `xcodebuild` output, or `--help` for options.
+The script installs the SDK first if needed, builds with `xcodebuild`, closes any already-running app instance, refreshes the Dock/LaunchServices icon cache for the rebuilt app, and opens the newly built app. It builds into `~/Library/Developer/Xcode/DerivedData/FujiRecipeStudio-Build` (outside the repository; override with `FUJI_RECIPE_STUDIO_DERIVED_DATA`). Use `--release` for a Release build, `--verbose` for full `xcodebuild` output, or `--help` for options.
 
 You can also open `FujiRecipeStudio.xcodeproj` in Xcode and run the `FujiRecipeStudio` scheme, or build from the command line:
 
@@ -61,8 +61,7 @@ You can also open `FujiRecipeStudio.xcodeproj` in Xcode and run the `FujiRecipeS
 xcodebuild build \
   -project FujiRecipeStudio.xcodeproj \
   -scheme FujiRecipeStudio \
-  -destination 'platform=macOS' \
-  -derivedDataPath build/DerivedData
+  -destination 'platform=macOS'
 ```
 
 Run tests:
@@ -72,15 +71,18 @@ xcodebuild test \
   -project FujiRecipeStudio.xcodeproj \
   -scheme FujiRecipeStudio \
   -destination 'platform=macOS' \
-  -derivedDataPath build/DerivedData
+  -derivedDataPath /tmp/fuji-derived-data
 ```
 
 > **Note:** If the repository lives inside `~/Documents`, `~/Desktop` or
-> `~/Downloads`, a sandboxed app built into `build/DerivedData` may trigger the
-> macOS "access files in your Documents folder" prompt when it launches, which
-> can block UI tests. Point DerivedData (and therefore the built app, unit test
-> host and UI test runner) at a location outside those folders, for example
-> `-derivedDataPath /tmp/fuji-derived-data`.
+> `~/Downloads`, a sandboxed app built into the repository (for example
+> `build/DerivedData`) may trigger the macOS "access files in your Documents
+> folder" prompt when it launches, which can block UI tests. Keep DerivedData
+> (the built app, unit test host and UI test runner) outside those folders, for
+> example with `-derivedDataPath /tmp/fuji-derived-data`. macOS also caches app
+> icons per bundle path; if the Dock keeps showing an older icon after an icon
+> change, re-register the bundle (`lsregister -f <app>`) and restart the Dock
+> (`killall Dock`) — `scripts/build_and_run.sh` does this automatically.
 
 ## Recipe packages (`.frecipe`)
 
@@ -91,6 +93,12 @@ toolbar **Export** button or **File ▸ Export Recipe Package…** (⇧⌘E), an
 one with **Import** or **File ▸ Open…** (⌘O). Legacy recipe JSON files still
 import. See [`docs/frecipe_package_format.md`](docs/frecipe_package_format.md)
 for the package format, storage layout and asset lifecycle.
+
+The app ships five default recipe packages in
+`FujiRecipeStudio/Resources/DefaultRecipes/` (Classic Cuban Negative, CubanAce,
+Nostalgic Negative, Summer Chrome and Vibrant Astia Soft). They are seeded
+with their sample photos on first launch and can also be imported manually from
+that folder. Regenerate them with `./scripts/generate_default_recipes.sh`.
 
 ## Demo stub transport
 

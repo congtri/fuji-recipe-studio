@@ -23,7 +23,8 @@ Classic-Chrome.frecipe
   checksums and the optional checksum of the original imported file).
 * `recipe.json` – the existing recipe model (film simulation, parameters,
   camera model, timestamps, preview mode, legacy reference image id) plus
-  `cover_photo_id`. `cover_photo_id` references an embedded photo; when it is
+  `cover_photo_id` and `isFavorite` (optional; missing means `false`).
+  `cover_photo_id` references an embedded photo; when it is
   absent or `null`, the first sample photo is the cover, and a recipe without
   sample photos stores `null`.
 * `thumbnail.jpg` – the dedicated 4:3-display thumbnail. It is a separate asset,
@@ -73,6 +74,37 @@ JPEG stored) so saving an unchanged recipe produces identical bytes.
 }
 ```
 
+## Bundled default recipes
+
+The app ships five `.frecipe` packages in `FujiRecipeStudio/Resources/DefaultRecipes/`
+(they are copied into the app bundle's resources root):
+
+| Package | Recipe | Photos |
+| --- | --- | --- |
+| `classic-cuban-negative.frecipe` | Classic Cuban Negative | 6 |
+| `cubanace.frecipe` | CubanAce | 6 |
+| `nostalgic-negative.frecipe` | Nostalgic Negative | 8 |
+| `summer-chrome.frecipe` | Summer Chrome | 6 |
+| `vibrant-astia-soft.frecipe` | Vibrant Astia Soft | 6 |
+
+The recipe parameters were taken from five saved Fujifilm recipe articles
+(Osan Bilgi's *Classic Cuban Negative*, *CubanAce*, *Summer Chrome* and
+*Vibrant Astia Soft*, and Joe D'Agostino's *Nostalgic Negative*); the embedded
+sample photos are the example JPEGs saved with those pages. All five packages
+were produced with the app's own package service, so they follow the exact
+structure, compression, thumbnail and validation rules above.
+
+On first launch `SeedData.recipes()` writes their configurations to
+`recipes.json`, and `DefaultRecipeSeeder` installs each package's embedded
+photos and thumbnail into `RecipeAssets/<recipeID>/` when no assets exist for
+that default recipe id yet. They can also be imported manually like any other
+`.frecipe` file. To regenerate them after changing a recipe definition or a
+source photo, run:
+
+```bash
+./scripts/generate_default_recipes.sh /path/to/saved-recipes-folder
+```
+
 ## Services
 
 All package, image and archive logic lives in `FujiRecipeStudio/Services/RecipePackage/`
@@ -86,6 +118,7 @@ and has no SwiftUI dependency:
 | `RecipeThumbnailService` | Thumbnail generation (max 640×480, JPEG quality 0.80 → floor 0.60, target 100 KB, never upscaled) and the reuse/regeneration decision. |
 | `ZIPArchiveService` | Native zlib ZIP writer/reader with path-traversal protection and archive/decompression limits. |
 | `RecipePackageService` | Orchestrates saving, loading, validation, schema migration, atomic replacement and managed working storage. |
+| `DefaultRecipeSeeder` | Restores the bundled default recipes' embedded photos and thumbnails into managed storage on first launch. |
 | `RecipeThumbnailCache` / `RecipeThumbnailLoader` | Actor-based memory + disk thumbnail cache keyed by checksum, and the main-actor loader used by Library views. |
 
 ## Managed storage
@@ -168,6 +201,10 @@ each recipe. On launch the app restores each recipe's assets from
   with `aspectFill`, rounded corners and a placeholder when the recipe has no
   photos. Below the image are the name, a compact metadata line (film
   simulation · camera model · updated date) and **Open / Duplicate / Delete**.
+  A star button sits immediately before each recipe name: clicking it toggles
+  the recipe's persisted `isFavorite` flag without marking the recipe unsaved.
+  Favorite recipes are listed first (preserving relative order within the
+  favorite and non-favorite groups) before pagination is applied.
   Search and the film filter apply to the cards; when the filtered list needs
   more than six cards, `<` and `>` buttons with a `Page X of Y` indicator switch
   pages (changing the search/filter resets to page 1, deleting the last card of

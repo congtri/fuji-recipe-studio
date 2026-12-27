@@ -49,6 +49,31 @@ final class RecipeLibraryPaginationTests: XCTestCase {
         XCTAssertEqual(RecipeLibraryPagination.items([42], page: 0), [42])
     }
 
+    func testFavoritesAreListedFirstPreservingRelativeOrder() {
+        let items = [
+            (name: "A", favorite: false),
+            (name: "B", favorite: true),
+            (name: "C", favorite: false),
+            (name: "D", favorite: true),
+            (name: "E", favorite: false)
+        ]
+        let ordered = RecipeLibraryPagination.favoritesFirst(items, isFavorite: { $0.favorite })
+        XCTAssertEqual(ordered.map(\.name), ["B", "D", "A", "C", "E"])
+
+        let none = items.map { (name: $0.name, favorite: false) }
+        XCTAssertEqual(RecipeLibraryPagination.favoritesFirst(none, isFavorite: { $0.favorite }).map(\.name), ["A", "B", "C", "D", "E"])
+
+        let all = items.map { (name: $0.name, favorite: true) }
+        XCTAssertEqual(RecipeLibraryPagination.favoritesFirst(all, isFavorite: { $0.favorite }).map(\.name), ["A", "B", "C", "D", "E"])
+
+        // Pagination then slices the favorites-first order into pages of six.
+        let many = (1...8).map { (name: $0, favorite: $0 == 8 || $0 == 7) }
+        let sortedMany = RecipeLibraryPagination.favoritesFirst(many, isFavorite: { $0.favorite }).map(\.name)
+        XCTAssertEqual(sortedMany, [7, 8, 1, 2, 3, 4, 5, 6])
+        XCTAssertEqual(RecipeLibraryPagination.items(sortedMany, page: 0), [7, 8, 1, 2, 3, 4])
+        XCTAssertEqual(RecipeLibraryPagination.items(sortedMany, page: 1), [5, 6])
+    }
+
     func testDeletingTheLastRecipeOnTheLastPageClampsToPreviousPage() {
         // 7 recipes → page 2 holds only recipe 7. After deleting it there are 6
         // recipes (one page), so the stored page index 1 must resolve to page 0.

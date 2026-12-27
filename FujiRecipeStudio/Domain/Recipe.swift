@@ -1,6 +1,8 @@
 import Foundation
 
-/// How the recipe preview treats its selected image.
+/// How the recipe preview treats its selected image. `reference` is the
+/// default: the preview shows the image as a final result unless the user
+/// switches to `live`.
 enum PreviewMode: String, Codable, CaseIterable, Identifiable, Sendable {
     /// Apply the recipe settings and white-balance shift to the image.
     case live
@@ -31,6 +33,9 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
     /// sample photo, the first available sample photo is used. It stays `nil`
     /// for recipes without sample photos.
     var coverPhotoID: String?
+    /// Whether the user starred this recipe. Favorite recipes are listed first
+    /// in the Recipe Library. Legacy recipes without the field default to `false`.
+    var isFavorite: Bool
 
     init(
         id: UUID = UUID(),
@@ -41,8 +46,9 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         updatedAt: Date = Date(),
         cameraModel: CameraModel = .xt4,
         referenceImageID: UUID? = nil,
-        previewMode: PreviewMode = .live,
-        coverPhotoID: String? = nil
+        previewMode: PreviewMode = .reference,
+        coverPhotoID: String? = nil,
+        isFavorite: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -54,11 +60,13 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         self.referenceImageID = referenceImageID
         self.previewMode = previewMode
         self.coverPhotoID = coverPhotoID
+        self.isFavorite = isFavorite
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, filmSimulation, parameters, createdAt, updatedAt, cameraModel, referenceImageID, previewMode
         case coverPhotoID = "cover_photo_id"
+        case isFavorite
     }
 
     /// Older builds may have used the camelCase key; accept both when reading.
@@ -79,7 +87,7 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         updatedAt = updated ?? createdAt
         cameraModel = (try? c.decode(CameraModel.self, forKey: .cameraModel)) ?? .xt4
         referenceImageID = try? c.decode(UUID.self, forKey: .referenceImageID)
-        previewMode = (try? c.decode(PreviewMode.self, forKey: .previewMode)) ?? .live
+        previewMode = (try? c.decode(PreviewMode.self, forKey: .previewMode)) ?? .reference
         // Missing `cover_photo_id` (legacy recipes) decodes to nil, which the
         // package layer resolves to the first available sample photo.
         let alternate = try? decoder.container(keyedBy: AlternateCodingKeys.self)
@@ -90,6 +98,8 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         } else {
             coverPhotoID = nil
         }
+        // Missing `isFavorite` (legacy recipes and older packages) means not starred.
+        isFavorite = (try? c.decodeIfPresent(Bool.self, forKey: .isFavorite)) ?? false
     }
 
     /// Encodes `cover_photo_id` explicitly, including `null` when the recipe
@@ -106,6 +116,7 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         try c.encodeIfPresent(referenceImageID, forKey: .referenceImageID)
         try c.encode(previewMode, forKey: .previewMode)
         try c.encode(coverPhotoID, forKey: .coverPhotoID)
+        try c.encode(isFavorite, forKey: .isFavorite)
     }
 
     func value(for key: ParameterKey) -> ParameterValue {

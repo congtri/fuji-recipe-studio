@@ -10,7 +10,7 @@ struct ParameterSliderView: View {
     private var spec: ParameterSpec { ParameterSpec.spec(for: key) }
     private var supported: Bool { appState.isSupported(key) }
     private var value: ParameterValue { appState.value(for: key) }
-    private var range: ClosedRange<Double> { spec.doubleRange ?? 0...1 }
+    private var range: ClosedRange<Double> { spec.sliderRange }
 
     private var sliderBinding: Binding<Double> {
         Binding(
