@@ -258,6 +258,8 @@ private struct AboutSettingsPanel: View {
             return LF("connection.connectedFormat", model.displayName)
         case .connecting:
             return L("connection.connecting")
+        case .disconnecting:
+            return L("connection.disconnecting")
         case .notConnected:
             return L("connection.notConnected")
         case .failed:

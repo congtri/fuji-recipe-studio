@@ -143,6 +143,7 @@ final class AppState {
     // Transfer
     var transferStatus: String?
     var transferStatusIsError: Bool = false
+    var isReadingCameraSlots: Bool = false
 
     // Connection (reported by the transport, never by the editor menu)
     var connectionState: CameraConnectionState = .notConnected
@@ -262,7 +263,7 @@ final class AppState {
         #endif
 
         if autoConnect {
-            startConnectionObservation()
+            connectCamera()
         }
     }
 
@@ -1258,6 +1259,39 @@ final class AppState {
         selectedSlotIndex = index
     }
 
+    /// Reads all C1–C7 custom slots from the connected camera and replaces the
+    /// transfer screen's slot list. Does not modify the recipe library or write
+    /// any setting to the camera (only the camera mode is switched temporarily
+    /// and restored by the transport).
+    func readCameraSlots() {
+        guard !isReadingCameraSlots else { return }
+        guard isConnected else {
+            transferStatus = L("error.notConnected")
+            transferStatusIsError = true
+            return
+        }
+        isReadingCameraSlots = true
+        transferStatus = L("transfer.reading")
+        transferStatusIsError = false
+        let transport = self.transport
+        Task { [weak self] in
+            do {
+                let read = try await transport.readSlots()
+                guard let self else { return }
+                self.slots = CameraSlot.normalized(read)
+                self.isReadingCameraSlots = false
+                self.transferStatus = LF("transfer.readSuccess", self.slots.count)
+                self.transferStatusIsError = false
+                self.scheduleSaveSlots()
+            } catch {
+                guard let self else { return }
+                self.isReadingCameraSlots = false
+                self.transferStatus = Self.message(for: error)
+                self.transferStatusIsError = true
+            }
+        }
+    }
+
     /// Section 11.2 / 6.4: asks for confirmation first when the target slot is
     /// filled and the "Confirm before overwriting" setting is on.
     func requestWriteToSlot(_ index: Int) {
@@ -1478,17 +1512,61 @@ final class AppState {
     // MARK: Camera connection observation
 
     private func startConnectionObservation() {
+        guard connectionTask == nil else { return }
         let transport = self.transport
         connectionTask = Task { [weak self] in
-            let stream = transport.connectionState
-            let connectTask = Task {
-                try? await transport.connect()
-            }
-            for await state in stream {
+            for await state in transport.connectionState {
                 guard let self else { break }
                 self.handleConnectionState(state)
             }
-            _ = connectTask
+        }
+    }
+
+    /// Clicking the connection pill: connects when disconnected/failed and
+    /// safely disconnects when connected. Busy states ignore clicks.
+    func toggleConnection() {
+        switch connectionState {
+        case .connected:
+            disconnectCamera()
+        case .notConnected, .failed:
+            connectCamera()
+        case .connecting, .disconnecting:
+            break
+        }
+    }
+
+    /// Starts a connection attempt if none is running. The transport reports
+    /// `.connecting`, `.connected`, `.notConnected` or `.failed` on its stream.
+    func connectCamera() {
+        switch connectionState {
+        case .connected, .connecting, .disconnecting:
+            return
+        case .notConnected, .failed:
+            break
+        }
+        startConnectionObservation()
+        connectionState = .connecting
+        let transport = self.transport
+        Task {
+            try? await transport.connect()
+        }
+    }
+
+    /// Safely disconnects the camera: the transport restores camera priority
+    /// mode (when it was switched), closes the session and lets the SDK exit
+    /// before reporting `.notConnected`.
+    func disconnectCamera() {
+        switch connectionState {
+        case .notConnected, .disconnecting:
+            return
+        case .connected, .connecting, .failed:
+            break
+        }
+        startConnectionObservation()
+        connectionState = .disconnecting
+        let transport = self.transport
+        Task {
+            await transport.disconnect()
         }
     }
 

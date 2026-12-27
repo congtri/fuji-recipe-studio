@@ -19,8 +19,11 @@ T = {
     "common.selected": ("Selected", "Đang chọn"),
 
     # Connection
+    "connection.action.connect": ("Connect camera", "Kết nối máy ảnh"),
+    "connection.action.disconnect": ("Disconnect camera", "Ngắt kết nối máy ảnh"),
     "connection.connectedFormat": ("%@ Connected", "%@ đã kết nối"),
     "connection.connecting": ("Connecting…", "Đang kết nối…"),
+    "connection.disconnecting": ("Disconnecting…", "Đang ngắt kết nối…"),
     "connection.failed": ("Connection failed", "Kết nối thất bại"),
     "connection.notConnected": ("Not connected", "Chưa kết nối"),
     "connection.sdkLoadFailed": ("Could not load the Fujifilm SDK.", "Không thể tải Fujifilm SDK."),
@@ -252,6 +255,7 @@ T = {
         "Skipped by camera: %@.",
         "Máy ảnh bỏ qua: %@.",
     ),
+    "transfer.cameraSlotName": ("Camera C%ld", "Máy C%ld"),
     "transfer.detailHint": (
         "From Recipe Editor · only settings supported by the selected model",
         "Từ Trình chỉnh công thức · chỉ các thiết lập được dòng máy đã chọn hỗ trợ",
@@ -278,6 +282,16 @@ T = {
         "Chưa kết nối máy ảnh · kết nối qua USB ở chế độ USB TETHER SHOOTING AUTO",
     ),
     "transfer.overwriteButton": ("Overwrite %@", "Ghi đè %@"),
+    "transfer.readButton": ("Read from camera", "Đọc từ máy ảnh"),
+    "transfer.readHelp": (
+        "Read all C1–C7 recipes stored on the camera",
+        "Đọc tất cả công thức C1–C7 đang lưu trên máy ảnh",
+    ),
+    "transfer.readSuccess": (
+        "Read %ld camera slots from the camera.",
+        "Đã đọc %ld khe từ máy ảnh.",
+    ),
+    "transfer.reading": ("Reading…", "Đang đọc…"),
     "transfer.skippedFormat": (
         "Skipped because this camera model does not support them: %@.",
         "Bỏ qua vì dòng máy ảnh này không hỗ trợ: %@.",
@@ -415,6 +429,10 @@ T = {
     "error.invalidParameter": ("Invalid value for %@.", "Giá trị không hợp lệ cho %@."),
     "error.notConnected": ("Camera is not connected.", "Máy ảnh chưa được kết nối."),
     "error.slotOutOfRange": ("Slot C%ld is out of range.", "Khe C%ld nằm ngoài phạm vi."),
+    "error.slotReadUnsupported": (
+        "This camera needs USB RAW CONV./BACKUP RESTORE mode to read C1–C7. Set CONNECTION MODE to USB RAW CONV./BACKUP RESTORE and reconnect. Nothing was written to the camera.",
+        "Máy ảnh này cần chế độ USB RAW CONV./BACKUP RESTORE để đọc C1–C7. Hãy đặt CONNECTION MODE thành USB RAW CONV./BACKUP RESTORE rồi kết nối lại. Không có gì bị ghi vào máy ảnh.",
+    ),
     "error.unsupportedParameter": (
         "%@ is not supported by this camera model.",
         "Dòng máy ảnh này không hỗ trợ %@.",

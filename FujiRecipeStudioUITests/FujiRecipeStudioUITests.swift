@@ -736,6 +736,59 @@ final class FujiRecipeStudioUITests: XCTestCase {
         XCTAssertTrue(waitUntil(timeout: 3) { (self.element("toolbar.recipeName").value as? String) == "Sunset Walk" })
     }
 
+    // MARK: - 18. Connection pill click and reading camera slots
+
+    func testConnectionPillClickDisconnectsAndReconnects() {
+        let pill = element("toolbar.connectionPill")
+        waitFor(pill)
+        XCTAssertTrue(
+            waitUntil(timeout: 8) { self.text("toolbar.connectionPill").contains("X-T4 Connected") },
+            "Connection pill should start connected in stub mode, got '\(text("toolbar.connectionPill"))'"
+        )
+
+        // Click the connected pill → safe disconnect.
+        pill.click()
+        XCTAssertTrue(
+            waitUntil(timeout: 5) { self.text("toolbar.connectionPill").contains("Not connected") },
+            "Clicking the connected pill should disconnect, got '\(text("toolbar.connectionPill"))'"
+        )
+        waitFor(element("sidebar.transfer"))
+        element("sidebar.transfer").click()
+        waitFor(element("transfer.readButton"))
+        XCTAssertFalse(element("transfer.readButton").isEnabled, "Read from camera is disabled while disconnected")
+
+        // Click the disconnected pill → reconnect.
+        element("toolbar.connectionPill").click()
+        XCTAssertTrue(
+            waitUntil(timeout: 8) { self.text("toolbar.connectionPill").contains("X-T4 Connected") },
+            "Clicking the pill again should reconnect, got '\(text("toolbar.connectionPill"))'"
+        )
+        XCTAssertTrue(waitUntil(timeout: 5) { self.element("transfer.readButton").isEnabled })
+    }
+
+    func testReadFromCameraUpdatesAllSlots() {
+        element("sidebar.transfer").click()
+        waitForText("toolbar.screenTitle", equals: "Camera Transfer")
+        let readButton = element("transfer.readButton")
+        waitFor(readButton)
+        XCTAssertTrue(waitUntil(timeout: 8) { readButton.isEnabled }, "Read button enabled once connected")
+
+        // Write one demo slot, then read all slots back from the demo camera.
+        let writeButton = element("transfer.writeButton")
+        waitFor(writeButton)
+        writeButton.click()
+        waitFor(element("transfer.status"))
+        XCTAssertTrue(waitUntil(timeout: 4) { self.text("transfer.usedPill").contains("4 / 7 used") })
+
+        readButton.click()
+        XCTAssertTrue(
+            waitUntil(timeout: 5) { self.text("transfer.status").contains("Read 7 camera slots from the camera.") },
+            "Read status was '\(text("transfer.status"))'"
+        )
+        XCTAssertTrue(waitUntil(timeout: 4) { self.text("transfer.usedPill").contains("1 / 7 used") })
+        XCTAssertTrue(text("transfer.slot.4").contains("Classic Cuban Negative"))
+    }
+
     // MARK: - 17. Favorite recipes
 
     func testFavoriteStarPrecedesNameAndFavoritesAreListedFirst() {

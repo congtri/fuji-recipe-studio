@@ -549,7 +549,83 @@ final class AppStateTests: XCTestCase {
         XCTAssertEqual(state.currentRecipe.parameters.wbShiftB, -9)
     }
 
+    // MARK: - Camera connection toggle
+
+    @MainActor
+    func testToggleConnectionConnectsAndDisconnectsSafely() async throws {
+        let transport = StubCameraTransport(connectionDelay: .milliseconds(5))
+        let (state, _) = makeState(transport: transport, autoConnect: false)
+        XCTAssertEqual(state.connectionState, .notConnected)
+
+        state.toggleConnection()
+        XCTAssertEqual(state.connectionState, .connecting)
+        for _ in 0..<200 where state.connectionState != .connected(model: .xt4) {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(state.connectionState, .connected(model: .xt4))
+
+        state.toggleConnection()
+        XCTAssertEqual(state.connectionState, .disconnecting)
+        // Ignored while the disconnect is in progress.
+        state.toggleConnection()
+        XCTAssertEqual(state.connectionState, .disconnecting)
+        for _ in 0..<200 where state.connectionState != .notConnected {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(state.connectionState, .notConnected)
+
+        // A manual reconnect works after disconnecting.
+        state.toggleConnection()
+        for _ in 0..<200 where state.connectionState != .connected(model: .xt4) {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(state.connectionState, .connected(model: .xt4))
+    }
+
     // MARK: - Camera transfer
+
+    @MainActor
+    func testReadCameraSlotsUpdatesSlotsStatusAndPersists() async throws {
+        let transport = StubCameraTransport(connectionDelay: .zero)
+        let onCamera = SlotRecipe(
+            name: "On Camera",
+            filmSimulation: .classicNeg,
+            parameters: RecipeParameters()
+        )
+        _ = try await transport.write(onCamera, to: 2, model: .xt4)
+        let (state, directory) = makeState(transport: transport, autoConnect: false)
+
+        // Not connected: reading reports an error and keeps the current slots.
+        state.readCameraSlots()
+        XCTAssertEqual(state.transferStatus, L("error.notConnected"))
+        XCTAssertTrue(state.transferStatusIsError)
+        XCTAssertEqual(state.slots.map(\.recipe?.name), SeedData.slots().map(\.recipe?.name))
+
+        state.toggleConnection()
+        for _ in 0..<200 where state.connectionState != .connected(model: .xt4) {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(state.connectionState, .connected(model: .xt4))
+
+        state.readCameraSlots()
+        for _ in 0..<200 where state.isReadingCameraSlots {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertFalse(state.isReadingCameraSlots)
+        XCTAssertFalse(state.transferStatusIsError)
+        XCTAssertEqual(state.transferStatus, LF("transfer.readSuccess", 7))
+        XCTAssertEqual(state.slots.count, 7)
+        XCTAssertEqual(state.slots[2].recipe?.name, "On Camera")
+        XCTAssertEqual(state.slots[2].recipe?.filmSimulation, .classicNeg)
+        XCTAssertTrue(state.slots.enumerated().allSatisfy { index, slot in
+            index == 2 || slot.recipe == nil
+        })
+        XCTAssertEqual(state.usedSlotCount, 1)
+
+        state.flushPendingSaves()
+        let reloaded = RecipeStore(directory: directory).loadSlots()
+        XCTAssertEqual(reloaded.map { $0.recipe?.name }, state.slots.map { $0.recipe?.name })
+    }
 
     func testWriteToSlotUpdatesSlotAndStatusWithoutChangingDirtyFlag() async throws {
         let transport = StubCameraTransport(connectionDelay: .zero)

@@ -249,17 +249,50 @@ struct ToolbarActionsView: View {
         .fixedSize(horizontal: true, vertical: false)
     }
 
-    @ViewBuilder
     private var connectionPill: some View {
+        let pill = connectionPillContent
+        return Button {
+            appState.toggleConnection()
+        } label: {
+            StatusPill(text: pill.text, kind: pill.kind, helpText: pill.detail)
+        }
+        .buttonStyle(.plain)
+        .disabled(pill.isBusy)
+        .help(pill.detail ?? pill.actionHelp ?? "")
+        .accessibilityLabel(Text(pill.text))
+        .accessibilityHint(Text(pill.actionHelp ?? ""))
+    }
+
+    private var connectionPillContent: (
+        text: String,
+        kind: StatusPillKind,
+        detail: String?,
+        actionHelp: String?,
+        isBusy: Bool
+    ) {
         switch appState.connectionState {
         case .connected(let model):
-            StatusPill(text: LF("connection.connectedFormat", model.displayName), kind: .success)
+            return (
+                LF("connection.connectedFormat", model.displayName),
+                .success,
+                nil,
+                appState.usesDemoTransport ? nil : L("connection.action.disconnect"),
+                false
+            )
         case .connecting:
-            StatusPill(text: L("connection.connecting"), kind: .neutral)
+            return (L("connection.connecting"), .neutral, nil, nil, true)
+        case .disconnecting:
+            return (L("connection.disconnecting"), .neutral, nil, nil, true)
         case .notConnected:
-            StatusPill(text: L("connection.notConnected"), kind: .neutral)
+            return (
+                L("connection.notConnected"),
+                .neutral,
+                nil,
+                L("connection.action.connect"),
+                false
+            )
         case .failed(let message):
-            StatusPill(text: L("connection.failed"), kind: .danger, helpText: message)
+            return (L("connection.failed"), .danger, message, L("connection.action.connect"), false)
         }
     }
 }

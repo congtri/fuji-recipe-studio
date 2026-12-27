@@ -43,6 +43,33 @@ int fuji_sdk_get_supported_api_codes(void *handle, long *out_codes, long capacit
 int fuji_sdk_cap_priority_mode(void *handle, long *out_modes, long capacity, long *out_count);
 int fuji_sdk_set_priority_mode(void *handle, long mode);
 
+int fuji_sdk_get_dynamic_range(void *handle, long *out_value);
+int fuji_sdk_get_wb_mode(void *handle, long *out_value);
+
+/// Model-dependent getters (`XSDK_GetProp`). `get_prop1` reads one output,
+/// `get_prop2` reads two outputs (for example Monochromatic Color), and
+/// `get_white_balance_tune` takes the WB mode code and returns the R/B shift.
+int fuji_sdk_get_prop1(void *handle, long api_code, long api_param, long *out_value);
+int fuji_sdk_get_prop2(void *handle, long api_code, long api_param, long *out_value1, long *out_value2);
+int fuji_sdk_get_white_balance_tune(void *handle, long wb_mode, long *out_r, long *out_b);
+
+/// Read-only access to one stored custom slot (C1–C7) through the SDK's
+/// `XSDK_GetCustomSettingParameter`, available in USB RAW CONV./BACKUP RESTORE
+/// mode. `out_values` / `out_errors` hold 23 entries for property codes
+/// 0xD18E...0xD1A4 (0xD1A4 - 0xD18E + 1). A non-zero error entry means that
+/// property is not available on this camera body; its value must be ignored.
+/// Returns 0 on success.
+int fuji_sdk_has_custom_setting_parameter(void);
+int fuji_sdk_get_custom_setting_parameter(
+    void *handle,
+    long slot,
+    char *out_name,
+    int name_buffer_size,
+    long *out_values,
+    long *out_errors,
+    int count
+);
+
 int fuji_sdk_get_mode(void *handle, long *out_mode);
 int fuji_sdk_set_mode(void *handle, long mode);
 int fuji_sdk_get_drive_mode(void *handle, long *out_mode);

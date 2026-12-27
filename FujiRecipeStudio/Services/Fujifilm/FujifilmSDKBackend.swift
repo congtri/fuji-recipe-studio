@@ -13,6 +13,16 @@ struct FujifilmDetectedCamera: Equatable, Sendable {
     let index: Int
 }
 
+/// One stored custom slot returned by `XSDK_GetCustomSettingParameter`
+/// (available in USB RAW CONV./BACKUP RESTORE mode).
+struct FujifilmCustomSetting: Equatable, Sendable {
+    /// Name stored in the camera's custom setting bank (may be empty).
+    let name: String
+    /// Values for property codes 0xD18E...0xD1A4. `nil` means the camera
+    /// rejected that property for this slot.
+    let values: [Int?]
+}
+
 enum FujifilmSDKError: Error, Equatable, Sendable {
     case libraryUnavailable
     case notInitialized
@@ -38,6 +48,16 @@ enum FujifilmSDKError: Error, Equatable, Sendable {
     var isTransientBusy: Bool {
         guard case .callFailed(_, _, let code) = self else { return false }
         return code == FujifilmSDKErrorCode.busy || code == FujifilmSDKErrorCode.runningOtherFunction
+    }
+
+    /// Optional read getters (for example Clarity on an older camera) may be
+    /// rejected without invalidating the rest of a camera slot.
+    var isOptionalReadUnsupported: Bool {
+        guard case .callFailed(_, _, let code) = self else { return false }
+        return code == FujifilmSDKErrorCode.unsupported
+            || code == FujifilmSDKErrorCode.apiNotFound
+            || code == FujifilmSDKErrorCode.parameter
+            || code == FujifilmSDKErrorCode.apiMismatch
     }
 }
 
@@ -88,6 +108,18 @@ protocol FujifilmCameraSession: Sendable {
     func setWBMode(_ value: Int) async throws
     func setProp(operation: String, apiCode: Int, param: Int, values: [Int]) async throws
     func close() async
+
+    // Read-only getters used to inspect the camera's C1–C7 custom slots.
+    func dynamicRange() async throws -> Int
+    func wbMode() async throws -> Int
+    func readPropValue(operation: String, apiCode: Int, param: Int) async throws -> Int
+    func readPropPair(operation: String, apiCode: Int, param: Int) async throws -> (Int, Int)
+    func whiteBalanceTune(wbMode: Int) async throws -> (r: Int, b: Int)
+
+    /// Reads one stored custom slot with `XSDK_GetCustomSettingParameter`.
+    /// Works in USB RAW CONV./BACKUP RESTORE mode, where the camera does not
+    /// allow switching modes. `slot` is 1...7.
+    func customSetting(slot: Int) async throws -> FujifilmCustomSetting
 }
 
 // MARK: - Live SDK backend
@@ -338,6 +370,95 @@ actor LiveFujifilmCameraSession: FujifilmCameraSession {
         guard !closed else { return }
         closed = true
         _ = fuji_sdk_close(handle)
+    }
+
+    // MARK: Read-only getters
+
+    func dynamicRange() async throws -> Int {
+        let handle = self.handle
+        var value = 0
+        try await perform("XSDK_GetDynamicRange") {
+            fuji_sdk_get_dynamic_range(handle, &value)
+        }
+        return value
+    }
+
+    func wbMode() async throws -> Int {
+        let handle = self.handle
+        var value = 0
+        try await perform("XSDK_GetWBMode") {
+            fuji_sdk_get_wb_mode(handle, &value)
+        }
+        return value
+    }
+
+    func readPropValue(operation: String, apiCode: Int, param: Int) async throws -> Int {
+        let handle = self.handle
+        var value = 0
+        try await perform(operation) {
+            fuji_sdk_get_prop1(handle, apiCode, param, &value)
+        }
+        return value
+    }
+
+    func readPropPair(operation: String, apiCode: Int, param: Int) async throws -> (Int, Int) {
+        let handle = self.handle
+        var value1 = 0
+        var value2 = 0
+        try await perform(operation) {
+            fuji_sdk_get_prop2(handle, apiCode, param, &value1, &value2)
+        }
+        return (value1, value2)
+    }
+
+    func whiteBalanceTune(wbMode: Int) async throws -> (r: Int, b: Int) {
+        let handle = self.handle
+        var r = 0
+        var b = 0
+        try await perform("GetWhiteBalanceTune") {
+            fuji_sdk_get_white_balance_tune(handle, wbMode, &r, &b)
+        }
+        return (r, b)
+    }
+
+    // MARK: Stored custom slots (RAW CONV./BACKUP RESTORE mode)
+
+    func customSetting(slot: Int) async throws -> FujifilmCustomSetting {
+        guard (1...7).contains(slot) else {
+            throw FujifilmSDKError.callFailed(
+                operation: "GetCustomSettingParameter",
+                apiCode: 0x1389,
+                errorCode: FujifilmSDKErrorCode.parameter
+            )
+        }
+        guard fuji_sdk_has_custom_setting_parameter() != 0 else {
+            throw FujifilmSDKError.callFailed(
+                operation: "GetCustomSettingParameter",
+                apiCode: 0x1389,
+                errorCode: FujifilmSDKErrorCode.unsupported
+            )
+        }
+        let handle = self.handle
+        var name = [CChar](repeating: 0, count: 256)
+        let count = FujifilmSDK.CustomSetting.propertyCount
+        var values = [Int](repeating: 0, count: count)
+        var errors = [Int](repeating: 0, count: count)
+        let slotValue = slot
+        try await perform("GetCustomSettingParameter") {
+            fuji_sdk_get_custom_setting_parameter(
+                handle,
+                slotValue,
+                &name,
+                Int32(name.count),
+                &values,
+                &errors,
+                Int32(count)
+            )
+        }
+        let optionalValues: [Int?] = zip(values, errors).map { value, error in
+            error == 0 ? value : nil
+        }
+        return FujifilmCustomSetting(name: decodeCString(name), values: optionalValues)
     }
 }
 

@@ -239,6 +239,8 @@ private struct TransferDetailPanel: View {
             return LF("transfer.note.connected", model.displayName)
         case .connecting:
             return L("transfer.note.connecting")
+        case .disconnecting:
+            return L("connection.disconnecting")
         case .notConnected:
             return L("transfer.note.notConnected")
         case .failed(let message):
@@ -270,12 +272,31 @@ private struct TransferDetailPanel: View {
                     .accessibilityIdentifier("transfer.transportNote")
                 Spacer(minLength: 8)
                 Button {
+                    appState.readCameraSlots()
+                } label: {
+                    HStack(spacing: 5) {
+                        if appState.isReadingCameraSlots {
+                            ProgressView()
+                                .controlSize(.mini)
+                        } else {
+                            Image(systemName: "arrow.down.circle")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        Text(L(appState.isReadingCameraSlots ? "transfer.reading" : "transfer.readButton"))
+                    }
+                }
+                .buttonStyle(.appBordered)
+                .disabled(!appState.isConnected || appState.isReadingCameraSlots)
+                .help(L("transfer.readHelp"))
+                .accessibilityIdentifier("transfer.readButton")
+
+                Button {
                     appState.requestWriteToSlot(appState.selectedSlotIndex)
                 } label: {
                     Text(primaryButtonTitle)
                 }
                 .buttonStyle(.appProminent)
-                .disabled(!appState.hasValidWritePlan)
+                .disabled(!appState.hasValidWritePlan || appState.isReadingCameraSlots)
                 .accessibilityIdentifier("transfer.writeButton")
             }
         }

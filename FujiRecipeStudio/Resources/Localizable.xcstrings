@@ -137,6 +137,40 @@
         }
       }
     },
+    "connection.action.connect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect camera"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kết nối máy ảnh"
+          }
+        }
+      }
+    },
+    "connection.action.disconnect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect camera"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ngắt kết nối máy ảnh"
+          }
+        }
+      }
+    },
     "connection.connectedFormat": {
       "extractionState": "manual",
       "localizations": {
@@ -167,6 +201,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Đang kết nối…"
+          }
+        }
+      }
+    },
+    "connection.disconnecting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnecting…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang ngắt kết nối…"
           }
         }
       }
@@ -728,6 +779,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Khe C%ld nằm ngoài phạm vi."
+          }
+        }
+      }
+    },
+    "error.slotReadUnsupported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This camera needs USB RAW CONV./BACKUP RESTORE mode to read C1–C7. Set CONNECTION MODE to USB RAW CONV./BACKUP RESTORE and reconnect. Nothing was written to the camera."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Máy ảnh này cần chế độ USB RAW CONV./BACKUP RESTORE để đọc C1–C7. Hãy đặt CONNECTION MODE thành USB RAW CONV./BACKUP RESTORE rồi kết nối lại. Không có gì bị ghi vào máy ảnh."
           }
         }
       }
@@ -4302,6 +4370,23 @@
         }
       }
     },
+    "transfer.cameraSlotName": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camera C%ld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Máy C%ld"
+          }
+        }
+      }
+    },
     "transfer.detailHint": {
       "extractionState": "manual",
       "localizations": {
@@ -4434,6 +4519,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ghi đè %@"
+          }
+        }
+      }
+    },
+    "transfer.readButton": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read from camera"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đọc từ máy ảnh"
+          }
+        }
+      }
+    },
+    "transfer.readHelp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read all C1–C7 recipes stored on the camera"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đọc tất cả công thức C1–C7 đang lưu trên máy ảnh"
+          }
+        }
+      }
+    },
+    "transfer.readSuccess": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read %ld camera slots from the camera."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã đọc %ld khe từ máy ảnh."
+          }
+        }
+      }
+    },
+    "transfer.reading": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang đọc…"
           }
         }
       }

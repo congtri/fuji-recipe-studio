@@ -3,8 +3,14 @@ import Foundation
 enum CameraConnectionState: Equatable, Sendable {
     case notConnected
     case connecting
+    case disconnecting
     case connected(model: CameraModel)
     case failed(message: String)
+
+    /// True while a connect or disconnect operation is in progress.
+    var isBusy: Bool {
+        self == .connecting || self == .disconnecting
+    }
 }
 
 enum CameraTransportError: Error, Equatable, Sendable {
@@ -12,6 +18,9 @@ enum CameraTransportError: Error, Equatable, Sendable {
     case slotOutOfRange(Int)
     case unsupportedParameter(ParameterKey)
     case writeFailed(String)
+    /// The camera cannot switch between C1–C7 over USB, so its custom slots
+    /// cannot be read automatically without changing settings on the camera.
+    case slotReadUnsupported
 }
 
 extension CameraTransportError: LocalizedError {
@@ -25,6 +34,8 @@ extension CameraTransportError: LocalizedError {
             return LF("error.unsupportedParameter", L(ParameterSpec.spec(for: key).labelKey))
         case .writeFailed(let message):
             return message
+        case .slotReadUnsupported:
+            return L("error.slotReadUnsupported")
         }
     }
 }

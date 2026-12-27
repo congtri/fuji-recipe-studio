@@ -25,6 +25,10 @@ private actor MockFujifilmSession: FujifilmCameraSession {
     var dynamicRangeError: FujifilmSDKError?
     var wbModeError: FujifilmSDKError?
     var currentModeError: FujifilmSDKError?
+    var slotSettingsByMode: [Int: FujifilmSlotSettings] = [:]
+    var defaultSlotSettings: FujifilmSlotSettings?
+    var customSettingsBySlot: [Int: FujifilmCustomSetting] = [:]
+    var customSettingError: FujifilmSDKError?
     private(set) var actions: [RecordedAction] = []
     private(set) var closed = false
 
@@ -61,6 +65,22 @@ private actor MockFujifilmSession: FujifilmCameraSession {
 
     func setCurrentModeError(_ error: FujifilmSDKError?) {
         currentModeError = error
+    }
+
+    func setSlotSettings(_ settings: FujifilmSlotSettings, forMode mode: Int) {
+        slotSettingsByMode[mode] = settings
+    }
+
+    func setDefaultSlotSettings(_ settings: FujifilmSlotSettings?) {
+        defaultSlotSettings = settings
+    }
+
+    func setCustomSetting(_ setting: FujifilmCustomSetting, forSlot slot: Int) {
+        customSettingsBySlot[slot] = setting
+    }
+
+    func setCustomSettingError(_ error: FujifilmSDKError?) {
+        customSettingError = error
     }
 
     func recordedActions() -> [RecordedAction] { actions }
@@ -114,6 +134,108 @@ private actor MockFujifilmSession: FujifilmCameraSession {
     func close() async {
         closed = true
     }
+
+    // MARK: Read-only getters
+
+    private func currentReadSettings() throws -> FujifilmSlotSettings {
+        if let settings = slotSettingsByMode[currentModeValue] { return settings }
+        if let defaultSlotSettings { return defaultSlotSettings }
+        throw FujifilmSDKError.callFailed(
+            operation: "GetProp",
+            apiCode: 0,
+            errorCode: FujifilmSDKErrorCode.unsupported
+        )
+    }
+
+    func dynamicRange() async throws -> Int {
+        if let dynamicRangeError { throw dynamicRangeError }
+        guard let value = try currentReadSettings().dynamicRangeCode else {
+            throw FujifilmSDKError.callFailed(
+                operation: "GetDynamicRange",
+                apiCode: FujifilmSDK.API.getDynamicRange,
+                errorCode: FujifilmSDKErrorCode.unsupported
+            )
+        }
+        return value
+    }
+
+    func wbMode() async throws -> Int {
+        if let wbModeError { throw wbModeError }
+        guard let value = try currentReadSettings().whiteBalanceCode else {
+            throw FujifilmSDKError.callFailed(
+                operation: "GetWBMode",
+                apiCode: FujifilmSDK.API.getWBMode,
+                errorCode: FujifilmSDKErrorCode.unsupported
+            )
+        }
+        return value
+    }
+
+    func readPropValue(operation: String, apiCode: Int, param: Int) async throws -> Int {
+        if let error = propErrors[apiCode] { throw error }
+        let settings = try currentReadSettings()
+        let value: Int?
+        switch apiCode {
+        case FujifilmSDK.API.getFilmSimulationMode: value = settings.filmSimulationCode
+        case FujifilmSDK.API.getWideDynamicRange: value = settings.dRangePriorityCode
+        case FujifilmSDK.API.getHighLightTone: value = settings.highlightCode
+        case FujifilmSDK.API.getShadowTone: value = settings.shadowCode
+        case FujifilmSDK.API.getColorMode: value = settings.colorCode
+        case FujifilmSDK.API.getSharpness: value = settings.sharpnessCode
+        case FujifilmSDK.API.getClarityMode: value = settings.clarityCode
+        case FujifilmSDK.API.getNoiseReduction: value = settings.highISONRCode
+        case FujifilmSDK.API.getShadowing: value = settings.colorChromeEffectCode
+        case FujifilmSDK.API.getColorChromeBlue: value = settings.colorChromeFXBlueCode
+        case FujifilmSDK.API.getGrainEffect: value = settings.grainEffectCode
+        case FujifilmSDK.API.getSmoothSkinEffect: value = settings.smoothSkinCode
+        default: value = nil
+        }
+        guard let value else {
+            throw FujifilmSDKError.callFailed(
+                operation: operation,
+                apiCode: apiCode,
+                errorCode: FujifilmSDKErrorCode.unsupported
+            )
+        }
+        return value
+    }
+
+    func readPropPair(operation: String, apiCode: Int, param: Int) async throws -> (Int, Int) {
+        if let error = propErrors[apiCode] { throw error }
+        let settings = try currentReadSettings()
+        guard apiCode == FujifilmSDK.API.getMonochromaticColor,
+              let wc = settings.monochromaticWCCode,
+              let mg = settings.monochromaticMGCode else {
+            throw FujifilmSDKError.callFailed(
+                operation: operation,
+                apiCode: apiCode,
+                errorCode: FujifilmSDKErrorCode.unsupported
+            )
+        }
+        return (wc, mg)
+    }
+
+    func whiteBalanceTune(wbMode: Int) async throws -> (r: Int, b: Int) {
+        let settings = try currentReadSettings()
+        guard let r = settings.wbShiftR, let b = settings.wbShiftB else {
+            throw FujifilmSDKError.callFailed(
+                operation: "GetWhiteBalanceTune",
+                apiCode: FujifilmSDK.API.getWhiteBalanceTune,
+                errorCode: FujifilmSDKErrorCode.unsupported
+            )
+        }
+        return (r, b)
+    }
+
+    func customSetting(slot: Int) async throws -> FujifilmCustomSetting {
+        if let customSettingError { throw customSettingError }
+        if let setting = customSettingsBySlot[slot] { return setting }
+        throw FujifilmSDKError.callFailed(
+            operation: "GetCustomSettingParameter",
+            apiCode: 0x1389,
+            errorCode: FujifilmSDKErrorCode.unsupported
+        )
+    }
 }
 
 private actor MockFujifilmBackend: FujifilmSDKBackend {
@@ -144,6 +266,14 @@ private actor MockFujifilmBackend: FujifilmSDKBackend {
 
     func setOpenError(_ error: FujifilmSDKError?) {
         openError = error
+    }
+
+    func setInitializeError(_ error: FujifilmSDKError?) {
+        initializeError = error
+    }
+
+    func setSession(_ session: MockFujifilmSession?) {
+        self.session = session
     }
 
     func initialize() async throws {
@@ -298,6 +428,136 @@ final class FujifilmSDKTests: XCTestCase {
         XCTAssertEqual(FujifilmSDKMapping.grainEffectCode(roughness: .off, size: .large), 0x0007)
         XCTAssertEqual(FujifilmSDKMapping.grainEffectCode(roughness: .weak, size: .large), 0x0004)
         XCTAssertEqual(FujifilmSDKMapping.grainEffectCode(roughness: .strong, size: .large), 0x0005)
+    }
+
+    func testDecodingValuesReadFromCamera() {
+        let expectedFilms: [(Int, FilmSimulation)] = [
+            (1, .provia), (2, .velvia), (3, .astia), (4, .proNegHi), (5, .proNegStd),
+            (6, .monochrome), (7, .monochrome), (10, .monochrome), (11, .classicChrome),
+            (12, .acros), (15, .acros), (16, .eternaCinema), (17, .classicNeg),
+            (18, .eternaBleachBypass), (19, .nostalgicNeg), (20, .realaAce)
+        ]
+        for (code, film) in expectedFilms {
+            XCTAssertEqual(FujifilmSDKMapping.filmSimulation(fromCode: code), film, "film code \(code)")
+        }
+        XCTAssertNil(FujifilmSDKMapping.filmSimulation(fromCode: 0x8000))
+
+        let expectedWB: [(Int, WhiteBalance)] = [
+            (0x0002, .auto), (0x8020, .autoWhitePriority), (0x8021, .autoAmbiancePriority),
+            (0x0004, .daylight), (0x0006, .incandescent), (0x0008, .underwater),
+            (0x8001, .fluorescent1), (0x8002, .fluorescent2), (0x8003, .fluorescent3), (0x8006, .shade)
+        ]
+        for (code, wb) in expectedWB {
+            XCTAssertEqual(FujifilmSDKMapping.whiteBalance(fromCode: code), wb, "WB code \(code)")
+        }
+        XCTAssertNil(FujifilmSDKMapping.whiteBalance(fromCode: 0x8007))
+
+        XCTAssertEqual(FujifilmSDKMapping.dynamicRange(fromCode: 0xFFFF), .auto)
+        XCTAssertEqual(FujifilmSDKMapping.dynamicRange(fromCode: 100), .dr100)
+        XCTAssertEqual(FujifilmSDKMapping.dynamicRange(fromCode: 200), .dr200)
+        XCTAssertEqual(FujifilmSDKMapping.dynamicRange(fromCode: 400), .dr400)
+        XCTAssertEqual(FujifilmSDKMapping.dRangePriority(fromCode: 0), .off)
+        XCTAssertEqual(FujifilmSDKMapping.dRangePriority(fromCode: 1), .weak)
+        XCTAssertEqual(FujifilmSDKMapping.dRangePriority(fromCode: 2), .strong)
+        XCTAssertEqual(FujifilmSDKMapping.dRangePriority(fromCode: 0x8000), .auto)
+
+        XCTAssertEqual(FujifilmSDKMapping.highlightShadowValue(fromCode: -20), -2)
+        XCTAssertEqual(FujifilmSDKMapping.highlightShadowValue(fromCode: 15), 1.5)
+        XCTAssertEqual(FujifilmSDKMapping.highlightShadowValue(fromCode: 40), 4)
+        XCTAssertEqual(FujifilmSDKMapping.scaledIntValue(fromCode: 40), 4)
+        XCTAssertEqual(FujifilmSDKMapping.scaledIntValue(fromCode: -40), -4)
+
+        let expectedNR: [Int: Int] = [
+            0x5000: 4, 0x6000: 3, 0x0000: 2, 0x1000: 1, 0x2000: 0,
+            0x3000: -1, 0x4000: -2, 0x7000: -3, 0x8000: -4
+        ]
+        for (code, value) in expectedNR {
+            XCTAssertEqual(FujifilmSDKMapping.highISONR(fromCode: code), value, "NR code \(code)")
+        }
+
+        XCTAssertEqual(FujifilmSDKMapping.strength(fromCode: 1), .off)
+        XCTAssertEqual(FujifilmSDKMapping.strength(fromCode: 2), .weak)
+        XCTAssertEqual(FujifilmSDKMapping.strength(fromCode: 3), .strong)
+        XCTAssertNil(FujifilmSDKMapping.strength(fromCode: 9))
+
+        XCTAssertEqual(FujifilmSDKMapping.grainEffect(fromCode: 1)?.roughness, .off)
+        XCTAssertEqual(FujifilmSDKMapping.grainEffect(fromCode: 1)?.size, .small)
+        XCTAssertEqual(FujifilmSDKMapping.grainEffect(fromCode: 4)?.roughness, .weak)
+        XCTAssertEqual(FujifilmSDKMapping.grainEffect(fromCode: 4)?.size, .large)
+        XCTAssertEqual(FujifilmSDKMapping.grainEffect(fromCode: 5)?.roughness, .strong)
+        XCTAssertEqual(FujifilmSDKMapping.grainEffect(fromCode: 5)?.size, .large)
+        XCTAssertEqual(FujifilmSDKMapping.grainEffect(fromCode: 7)?.roughness, .off)
+        XCTAssertEqual(FujifilmSDKMapping.grainEffect(fromCode: 7)?.size, .large)
+        XCTAssertNil(FujifilmSDKMapping.grainEffect(fromCode: 99))
+    }
+
+    func testSlotSettingsDecodeIntoRecipe() {
+        let settings = FujifilmSlotSettings(
+            filmSimulationCode: 17,
+            whiteBalanceCode: 0x0002,
+            wbShiftR: 4,
+            wbShiftB: -5,
+            dynamicRangeCode: 400,
+            dRangePriorityCode: 0,
+            highlightCode: -20,
+            shadowCode: 10,
+            colorCode: 40,
+            sharpnessCode: 0,
+            clarityCode: -40,
+            highISONRCode: 0x8000,
+            monochromaticWCCode: 0,
+            monochromaticMGCode: 0,
+            colorChromeEffectCode: 3,
+            colorChromeFXBlueCode: 3,
+            grainEffectCode: 5,
+            smoothSkinCode: 1
+        )
+        let recipe = settings.makeSlotRecipe(name: "Camera C1", writtenAt: Date(timeIntervalSince1970: 100))
+        XCTAssertEqual(recipe.name, "Camera C1")
+        XCTAssertEqual(recipe.filmSimulation, .classicNeg)
+        XCTAssertEqual(recipe.writtenAt, Date(timeIntervalSince1970: 100))
+        XCTAssertEqual(recipe.parameters.whiteBalance, .auto)
+        XCTAssertEqual(recipe.parameters.wbShiftR, 4)
+        XCTAssertEqual(recipe.parameters.wbShiftB, -5)
+        XCTAssertEqual(recipe.parameters.dynamicRange, .dr400)
+        XCTAssertEqual(recipe.parameters.dRangePriority, .off)
+        XCTAssertEqual(recipe.parameters.highlight, -2)
+        XCTAssertEqual(recipe.parameters.shadow, 1)
+        XCTAssertEqual(recipe.parameters.color, 4)
+        XCTAssertEqual(recipe.parameters.sharpness, 0)
+        XCTAssertEqual(recipe.parameters.clarity, -4)
+        XCTAssertEqual(recipe.parameters.highISONR, -4)
+        XCTAssertEqual(recipe.parameters.monochromaticWC, 0)
+        XCTAssertEqual(recipe.parameters.monochromaticMG, 0)
+        XCTAssertEqual(recipe.parameters.colorChromeEffect, .strong)
+        XCTAssertEqual(recipe.parameters.colorChromeFXBlue, .strong)
+        XCTAssertEqual(recipe.parameters.grainRoughness, .strong)
+        XCTAssertEqual(recipe.parameters.grainSize, .large)
+        XCTAssertEqual(recipe.parameters.smoothSkin, .off)
+
+        // Missing/unsupported fields fall back safely instead of failing the slot.
+        let partial = FujifilmSlotSettings(
+            filmSimulationCode: 11,
+            whiteBalanceCode: 0x0004,
+            wbShiftR: 2,
+            wbShiftB: -3,
+            dynamicRangeCode: 200,
+            highlightCode: -15,
+            shadowCode: 0,
+            colorCode: 10,
+            sharpnessCode: -20,
+            highISONRCode: 0x8000,
+            colorChromeEffectCode: 2,
+            colorChromeFXBlueCode: 2,
+            grainEffectCode: 2
+        )
+        let partialRecipe = partial.makeSlotRecipe(name: "Camera C2")
+        XCTAssertEqual(partialRecipe.filmSimulation, .classicChrome)
+        XCTAssertEqual(partialRecipe.parameters.whiteBalance, .daylight)
+        XCTAssertEqual(partialRecipe.parameters.highlight, -1.5)
+        XCTAssertEqual(partialRecipe.parameters.clarity, -2, "Missing optional getter keeps the default")
+        XCTAssertEqual(partialRecipe.parameters.grainRoughness, .weak)
+        XCTAssertEqual(partialRecipe.parameters.grainSize, .small)
     }
 
     func testCameraModelProductNameParsing() {
@@ -468,7 +728,8 @@ final class FujifilmSDKTests: XCTestCase {
         let transport = FujifilmCameraTransport(
             backend: backend,
             initialDetectionDelay: .zero,
-            pollInterval: .seconds(60)
+            pollInterval: .seconds(60),
+            slotReadSettleDelay: .zero
         )
         var iterator = transport.connectionState.makeAsyncIterator()
 
@@ -588,6 +849,336 @@ final class FujifilmSDKTests: XCTestCase {
             await transport.lastConnectionState == .connected(model: .xt4)
         }
         XCTAssertTrue(connected)
+        await transport.disconnect()
+    }
+
+    // MARK: Reading C1–C7 from the camera
+
+    func testReadSlotsReadsEveryCustomSlotAndRestoresOriginalMode() async throws {
+        let session = MockFujifilmSession(
+            capabilities: Self.allSetterAPIs,
+            currentMode: FujifilmSDK.Mode.stillC0
+        )
+        let slot1 = FujifilmSlotSettings(
+            filmSimulationCode: 17,
+            whiteBalanceCode: 0x0002,
+            wbShiftR: 4,
+            wbShiftB: -5,
+            dynamicRangeCode: 400,
+            dRangePriorityCode: 0,
+            highlightCode: -20,
+            shadowCode: 10,
+            colorCode: 40,
+            sharpnessCode: 0,
+            clarityCode: -40,
+            highISONRCode: 0x8000,
+            monochromaticWCCode: 0,
+            monochromaticMGCode: 0,
+            colorChromeEffectCode: 3,
+            colorChromeFXBlueCode: 3,
+            grainEffectCode: 5,
+            smoothSkinCode: 1
+        )
+        let slot7 = FujifilmSlotSettings(
+            filmSimulationCode: 3,
+            whiteBalanceCode: 0x0002,
+            wbShiftR: 2,
+            wbShiftB: -2,
+            dynamicRangeCode: 400,
+            dRangePriorityCode: 0,
+            highlightCode: -20,
+            shadowCode: 10,
+            colorCode: 10,
+            sharpnessCode: -20,
+            clarityCode: -40,
+            highISONRCode: 0x8000,
+            monochromaticWCCode: 0,
+            monochromaticMGCode: 0,
+            colorChromeEffectCode: 3,
+            colorChromeFXBlueCode: 2,
+            grainEffectCode: 5,
+            smoothSkinCode: 1
+        )
+        await session.setDefaultSlotSettings(FujifilmSlotSettings(filmSimulationCode: 11, whiteBalanceCode: 0x0002, wbShiftR: 0, wbShiftB: 0))
+        await session.setSlotSettings(slot1, forMode: FujifilmSDK.Mode.stillC1)
+        await session.setSlotSettings(slot7, forMode: FujifilmSDK.Mode.stillC7)
+
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(
+            backend: backend,
+            initialDetectionDelay: .zero,
+            pollInterval: .seconds(60),
+            slotReadSettleDelay: .zero
+        )
+        try await transport.connect()
+        await session.resetActions()
+
+        let slots = try await transport.readSlots()
+        XCTAssertEqual(slots.count, 7)
+        XCTAssertEqual(slots.map(\.index), Array(0..<7))
+        XCTAssertEqual(slots.map { $0.recipe?.name }, (1...7).map { LF("transfer.cameraSlotName", $0) })
+
+        let first = try XCTUnwrap(slots[0].recipe)
+        XCTAssertEqual(first.filmSimulation, .classicNeg)
+        XCTAssertEqual(first.parameters.whiteBalance, .auto)
+        XCTAssertEqual(first.parameters.wbShiftR, 4)
+        XCTAssertEqual(first.parameters.wbShiftB, -5)
+        XCTAssertEqual(first.parameters.dynamicRange, .dr400)
+        XCTAssertEqual(first.parameters.dRangePriority, .off)
+        XCTAssertEqual(first.parameters.highlight, -2)
+        XCTAssertEqual(first.parameters.shadow, 1)
+        XCTAssertEqual(first.parameters.color, 4)
+        XCTAssertEqual(first.parameters.sharpness, 0)
+        XCTAssertEqual(first.parameters.clarity, -4)
+        XCTAssertEqual(first.parameters.highISONR, -4)
+        XCTAssertEqual(first.parameters.colorChromeEffect, .strong)
+        XCTAssertEqual(first.parameters.colorChromeFXBlue, .strong)
+        XCTAssertEqual(first.parameters.grainRoughness, .strong)
+        XCTAssertEqual(first.parameters.grainSize, .large)
+        XCTAssertEqual(first.parameters.smoothSkin, .off)
+
+        let seventh = try XCTUnwrap(slots[6].recipe)
+        XCTAssertEqual(seventh.filmSimulation, .astia)
+        XCTAssertEqual(seventh.parameters.whiteBalance, .auto)
+        XCTAssertEqual(seventh.parameters.wbShiftR, 2)
+        XCTAssertEqual(seventh.parameters.wbShiftB, -2)
+        XCTAssertEqual(seventh.parameters.color, 1)
+        XCTAssertEqual(seventh.parameters.sharpness, -2)
+        XCTAssertEqual(seventh.parameters.colorChromeFXBlue, .weak)
+
+        // Only mode selection happens: C1..C7, then the original mode restored.
+        let actions = await session.recordedActions()
+        XCTAssertEqual(actions, [
+            .mode(FujifilmSDK.Mode.stillC1),
+            .mode(FujifilmSDK.Mode.stillC2),
+            .mode(FujifilmSDK.Mode.stillC3),
+            .mode(FujifilmSDK.Mode.stillC4),
+            .mode(FujifilmSDK.Mode.stillC5),
+            .mode(FujifilmSDK.Mode.stillC6),
+            .mode(FujifilmSDK.Mode.stillC7),
+            .mode(FujifilmSDK.Mode.stillC0)
+        ])
+        let currentMode = await session.currentModeValue
+        XCTAssertEqual(currentMode, FujifilmSDK.Mode.stillC0, "Original camera mode is restored")
+
+        await transport.disconnect()
+    }
+
+    func testReadSlotsToleratesUnsupportedOptionalGetters() async throws {
+        let session = MockFujifilmSession(currentMode: FujifilmSDK.Mode.stillC2)
+        // Only the film simulation and white balance are exposed; every other
+        // getter is rejected as unsupported and must not fail the read.
+        await session.setDefaultSlotSettings(FujifilmSlotSettings(
+            filmSimulationCode: 2,
+            whiteBalanceCode: 0x0004,
+            wbShiftR: 1,
+            wbShiftB: -1
+        ))
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(
+            backend: backend,
+            initialDetectionDelay: .zero,
+            pollInterval: .seconds(60),
+            slotReadSettleDelay: .zero
+        )
+        try await transport.connect()
+
+        let slots = try await transport.readSlots()
+        XCTAssertEqual(slots.count, 7)
+        let recipe = try XCTUnwrap(slots[0].recipe)
+        XCTAssertEqual(recipe.filmSimulation, .velvia)
+        XCTAssertEqual(recipe.parameters.whiteBalance, .daylight)
+        XCTAssertEqual(recipe.parameters.wbShiftR, 1)
+        XCTAssertEqual(recipe.parameters.wbShiftB, -1)
+        let currentMode = await session.currentModeValue
+        XCTAssertEqual(currentMode, FujifilmSDK.Mode.stillC2)
+
+        await transport.disconnect()
+    }
+
+    func testReadSlotsRequiresConnection() async {
+        let backend = MockFujifilmBackend()
+        let transport = FujifilmCameraTransport(
+            backend: backend,
+            initialDetectionDelay: .zero,
+            pollInterval: .seconds(60),
+            slotReadSettleDelay: .zero
+        )
+        do {
+            _ = try await transport.readSlots()
+            XCTFail("Expected notConnected")
+        } catch {
+            XCTAssertEqual(error as? CameraTransportError, .notConnected)
+        }
+    }
+
+    func testReadSlotsReportsUnsupportedWhenCameraCannotReportMode() async throws {
+        // The X-T4 rejects XSDK_GetMode and XSDK_SetMode with UNSUPPORTED.
+        // Reading must stop before any mode or setting call is attempted.
+        let session = MockFujifilmSession(currentMode: FujifilmSDK.Mode.stillC0)
+        await session.setCurrentModeError(FujifilmSDKError.callFailed(
+            operation: "XSDK_GetMode",
+            apiCode: FujifilmSDK.API.getMode,
+            errorCode: FujifilmSDKErrorCode.unsupported
+        ))
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(
+            backend: backend,
+            initialDetectionDelay: .zero,
+            pollInterval: .seconds(60),
+            slotReadSettleDelay: .zero
+        )
+        try await transport.connect()
+        await session.resetActions()
+
+        do {
+            _ = try await transport.readSlots()
+            XCTFail("Expected slotReadUnsupported")
+        } catch {
+            XCTAssertEqual(error as? CameraTransportError, .slotReadUnsupported)
+        }
+
+        let actions = await session.recordedActions()
+        XCTAssertTrue(actions.isEmpty, "No camera mode or setting change may be attempted")
+        let state = await transport.lastConnectionState
+        XCTAssertEqual(state, .connected(model: .xt4))
+        await transport.disconnect()
+    }
+
+    func testReadSlotsReportsUnsupportedWhenCameraRejectsSlotSelection() async throws {
+        let session = MockFujifilmSession(currentMode: FujifilmSDK.Mode.stillC0)
+        await session.setSetModeError(
+            FujifilmSDKError.callFailed(
+                operation: "XSDK_SetMode",
+                apiCode: FujifilmSDK.API.setMode,
+                errorCode: FujifilmSDKErrorCode.unsupported
+            ),
+            modeAfter: nil
+        )
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(
+            backend: backend,
+            initialDetectionDelay: .zero,
+            pollInterval: .seconds(60),
+            slotReadSettleDelay: .zero
+        )
+        try await transport.connect()
+        await session.resetActions()
+
+        do {
+            _ = try await transport.readSlots()
+            XCTFail("Expected slotReadUnsupported")
+        } catch {
+            XCTAssertEqual(error as? CameraTransportError, .slotReadUnsupported)
+        }
+
+        let actions = await session.recordedActions()
+        XCTAssertTrue(actions.isEmpty, "No setting setter may run during a failed read")
+        let mode = await session.currentModeValue
+        XCTAssertEqual(mode, FujifilmSDK.Mode.stillC0)
+        await transport.disconnect()
+    }
+
+    func testReadSlotsUsesStoredCustomSettingsWhenModesAreUnavailable() async throws {
+        // USB RAW CONV./BACKUP RESTORE mode (X-T4): GetMode/SetMode are
+        // unsupported, but XSDK_GetCustomSettingParameter returns each stored
+        // slot including its camera name.
+        let session = MockFujifilmSession(currentMode: FujifilmSDK.Mode.stillC0)
+        await session.setCurrentModeError(FujifilmSDKError.callFailed(
+            operation: "XSDK_GetMode",
+            apiCode: FujifilmSDK.API.getMode,
+            errorCode: FujifilmSDKErrorCode.unsupported
+        ))
+
+        var values = [Int?](repeating: nil, count: FujifilmSDK.CustomSetting.propertyCount)
+        func set(_ code: Int, _ value: Int) {
+            values[code - FujifilmSDK.CustomSetting.firstPropertyCode] = value
+        }
+        set(FujifilmSDK.CustomSetting.dynamicRange, 400)
+        set(FujifilmSDK.CustomSetting.dRangePriority, 0)
+        set(FujifilmSDK.CustomSetting.filmSimulation, 17)
+        set(FujifilmSDK.CustomSetting.grainEffect, 0x0006) // Off / Small read-back code
+        set(FujifilmSDK.CustomSetting.colorChromeEffect, 3)
+        set(FujifilmSDK.CustomSetting.colorChromeFXBlue, 2)
+        set(FujifilmSDK.CustomSetting.whiteBalance, 0x0004)
+        set(FujifilmSDK.CustomSetting.wbShiftR, 4)
+        set(FujifilmSDK.CustomSetting.wbShiftB, -5)
+        set(FujifilmSDK.CustomSetting.highlight, -20)
+        set(FujifilmSDK.CustomSetting.shadow, 10)
+        set(FujifilmSDK.CustomSetting.color, 20)
+        set(FujifilmSDK.CustomSetting.sharpness, 0)
+        set(FujifilmSDK.CustomSetting.highISONR, 0x8000)
+        set(FujifilmSDK.CustomSetting.clarity, -40)
+        // Smooth Skin (0xD198) stays nil: X-T4 rejects that property.
+
+        await session.setCustomSetting(FujifilmCustomSetting(name: "My Recipe", values: values), forSlot: 1)
+        await session.setCustomSetting(FujifilmCustomSetting(name: "", values: values), forSlot: 2)
+        for slot in 3...7 {
+            await session.setCustomSetting(FujifilmCustomSetting(name: "Stored C\(slot)", values: values), forSlot: slot)
+        }
+
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(
+            backend: backend,
+            initialDetectionDelay: .zero,
+            pollInterval: .seconds(60),
+            slotReadSettleDelay: .zero
+        )
+        try await transport.connect()
+        await session.resetActions()
+
+        let slots = try await transport.readSlots()
+        XCTAssertEqual(slots.count, 7)
+        XCTAssertEqual(slots.map(\.index), Array(0..<7))
+        XCTAssertEqual(slots[0].recipe?.name, "My Recipe")
+        XCTAssertEqual(slots[1].recipe?.name, LF("transfer.cameraSlotName", 2))
+        XCTAssertEqual(slots.map { $0.recipe?.name }, ["My Recipe", LF("transfer.cameraSlotName", 2), "Stored C3", "Stored C4", "Stored C5", "Stored C6", "Stored C7"])
+
+        let first = try XCTUnwrap(slots[0].recipe)
+        XCTAssertEqual(first.filmSimulation, .classicNeg)
+        XCTAssertEqual(first.parameters.whiteBalance, .daylight)
+        XCTAssertEqual(first.parameters.wbShiftR, 4)
+        XCTAssertEqual(first.parameters.wbShiftB, -5)
+        XCTAssertEqual(first.parameters.dynamicRange, .dr400)
+        XCTAssertEqual(first.parameters.dRangePriority, .off)
+        XCTAssertEqual(first.parameters.highlight, -2)
+        XCTAssertEqual(first.parameters.shadow, 1)
+        XCTAssertEqual(first.parameters.color, 2)
+        XCTAssertEqual(first.parameters.sharpness, 0)
+        XCTAssertEqual(first.parameters.clarity, -4)
+        XCTAssertEqual(first.parameters.highISONR, -4)
+        XCTAssertEqual(first.parameters.grainRoughness, .off)
+        XCTAssertEqual(first.parameters.grainSize, .small)
+        XCTAssertEqual(first.parameters.colorChromeEffect, .strong)
+        XCTAssertEqual(first.parameters.colorChromeFXBlue, .weak)
+        XCTAssertEqual(first.parameters.smoothSkin, .off)
+
+        let actions = await session.recordedActions()
+        XCTAssertTrue(actions.isEmpty, "Stored-slot read must not switch modes or write settings")
+        let state = await transport.lastConnectionState
+        XCTAssertEqual(state, .connected(model: .xt4))
+        await transport.disconnect()
+    }
+
+    func testManualRetryConnectsAfterInitialFailure() async throws {
+        let backend = MockFujifilmBackend(initializeError: .libraryUnavailable)
+        let transport = FujifilmCameraTransport(
+            backend: backend,
+            initialDetectionDelay: .zero,
+            pollInterval: .seconds(60),
+            slotReadSettleDelay: .zero
+        )
+        try await transport.connect()
+        guard case .failed = await transport.lastConnectionState else {
+            return XCTFail("Expected initial failure")
+        }
+
+        await backend.setInitializeError(nil)
+        let session = MockFujifilmSession()
+        await backend.setSession(session)
+        try await transport.connect()
+        let state = await transport.lastConnectionState
+        XCTAssertEqual(state, .connected(model: .xt4))
         await transport.disconnect()
     }
 

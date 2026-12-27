@@ -19,6 +19,7 @@ actor FujifilmCameraTransport: CameraTransport {
     private let backend: any FujifilmSDKBackend
     private let initialDetectionDelay: Duration
     private let pollInterval: Duration
+    private let slotReadSettleDelay: Duration
 
     private var session: (any FujifilmCameraSession)?
     private var connectedModel: CameraModel?
@@ -31,7 +32,8 @@ actor FujifilmCameraTransport: CameraTransport {
     init(
         backend: any FujifilmSDKBackend = LiveFujifilmSDKBackend(),
         initialDetectionDelay: Duration = .seconds(3),
-        pollInterval: Duration = .seconds(2)
+        pollInterval: Duration = .seconds(2),
+        slotReadSettleDelay: Duration = .milliseconds(250)
     ) {
         let pair = AsyncStream.makeStream(of: CameraConnectionState.self)
         connectionState = pair.stream
@@ -39,28 +41,40 @@ actor FujifilmCameraTransport: CameraTransport {
         self.backend = backend
         self.initialDetectionDelay = initialDetectionDelay
         self.pollInterval = pollInterval
+        self.slotReadSettleDelay = slotReadSettleDelay
     }
 
     // MARK: Connection lifecycle
 
     func connect() async throws {
-        guard monitorTask == nil, !initialized else { return }
-        emit(.connecting, force: true)
-
-        do {
-            try await backend.initialize()
-        } catch {
-            emit(.failed(message: Self.message(for: error)))
+        // Already monitoring (connected or polling for a camera): make a manual
+        // retry visible to the user without starting a second loop.
+        if monitorTask != nil {
+            if session == nil {
+                emit(.connecting, force: true)
+            }
             return
         }
-        initialized = true
 
-        if initialDetectionDelay > .zero {
+        if !initialized {
+            emit(.connecting, force: true)
             do {
-                try await Task.sleep(for: initialDetectionDelay)
+                try await backend.initialize()
             } catch {
+                emit(.failed(message: Self.message(for: error)))
                 return
             }
+            initialized = true
+
+            if initialDetectionDelay > .zero {
+                do {
+                    try await Task.sleep(for: initialDetectionDelay)
+                } catch {
+                    return
+                }
+            }
+        } else {
+            emit(.connecting, force: true)
         }
 
         if await scanAndConnect() {
@@ -126,7 +140,7 @@ actor FujifilmCameraTransport: CameraTransport {
 
         guard let camera = cameras.first else {
             switch lastConnectionState {
-            case .connecting, .failed, .none:
+            case .connecting, .disconnecting, .failed, .none:
                 emit(.notConnected)
             case .notConnected, .connected:
                 break
@@ -184,11 +198,243 @@ actor FujifilmCameraTransport: CameraTransport {
 
     // MARK: Reading
 
-    /// Custom-slot presets are selected as camera modes when writing; the SDK
-    /// does not expose a reliable slot read-back, so the app's own slot list is
-    /// the source of truth for the transfer screen.
+    /// Reads every camera custom slot C1–C7.
+    ///
+    /// Two read-only paths are supported:
+    /// - In USB TETHER SHOOTING mode, temporarily selects each still custom
+    ///   mode, reads its image-quality settings through the getters, and
+    ///   restores the camera's original mode afterward.
+    /// - In USB RAW CONV./BACKUP RESTORE mode (where cameras such as the X-T4
+    ///   reject `XSDK_GetMode`/`XSDK_SetMode`), reads each stored slot with
+    ///   `XSDK_GetCustomSettingParameter`, including the slot's camera name.
+    ///
+    /// Neither path writes a recipe setting. Cameras that expose neither path
+    /// report `CameraTransportError.slotReadUnsupported`.
     func readSlots() async throws -> [CameraSlot] {
-        (0..<7).map { CameraSlot(index: $0, recipe: nil) }
+        guard let session else { throw CameraTransportError.notConnected }
+
+        let originalMode: Int?
+        do {
+            originalMode = try await session.currentMode()
+        } catch let error as FujifilmSDKError where error.isOptionalReadUnsupported {
+            return try await readStoredCustomSlots(from: session)
+        } catch let error as FujifilmSDKError where error.isConnectionLost {
+            await dropSession(session)
+            throw error
+        }
+        let originalDrive = try? await session.driveMode()
+
+        do {
+            if originalDrive == FujifilmSDK.DriveMode.movie {
+                try? await session.setDriveMode(FujifilmSDK.DriveMode.still)
+            }
+
+            var result: [CameraSlot] = (0..<7).map { CameraSlot(index: $0, recipe: nil) }
+            for index in 0..<7 {
+                let target = FujifilmSDK.Mode.stillCustom(slotIndex: index)
+                do {
+                    try await session.setMode(target)
+                } catch let error as FujifilmSDKError where error.isOptionalReadUnsupported {
+                    throw CameraTransportError.slotReadUnsupported
+                }
+                if slotReadSettleDelay > .zero {
+                    try? await Task.sleep(for: slotReadSettleDelay)
+                }
+                let settings = try await Self.readSlotSettings(from: session)
+                let name = LF("transfer.cameraSlotName", index + 1)
+                result[index] = CameraSlot(index: index, recipe: settings.makeSlotRecipe(name: name))
+            }
+
+            await Self.restoreCameraAfterSlotRead(
+                session: session,
+                mode: originalMode,
+                drive: originalDrive
+            )
+            return result
+        } catch {
+            await Self.restoreCameraAfterSlotRead(
+                session: session,
+                mode: originalMode,
+                drive: originalDrive
+            )
+            if let sdkError = error as? FujifilmSDKError, sdkError.isConnectionLost {
+                await dropSession(session)
+            }
+            throw error
+        }
+    }
+
+    /// Reads C1–C7 from the stored custom-setting bank through
+    /// `XSDK_GetCustomSettingParameter`. Used in USB RAW CONV./BACKUP RESTORE
+    /// mode, where the camera does not allow switching modes over USB. This
+    /// path only reads stored slots; no mode or recipe setting is changed.
+    private func readStoredCustomSlots(
+        from session: any FujifilmCameraSession
+    ) async throws -> [CameraSlot] {
+        var result: [CameraSlot] = []
+        result.reserveCapacity(7)
+        for index in 0..<7 {
+            let stored: FujifilmCustomSetting
+            do {
+                stored = try await session.customSetting(slot: index + 1)
+            } catch let error as FujifilmSDKError where error.isOptionalReadUnsupported {
+                if index == 0 {
+                    throw CameraTransportError.slotReadUnsupported
+                }
+                throw error
+            } catch let error as FujifilmSDKError where error.isConnectionLost {
+                await dropSession(session)
+                throw error
+            }
+            let settings = FujifilmSlotSettings(customSetting: stored)
+            let storedName = stored.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = storedName.isEmpty ? LF("transfer.cameraSlotName", index + 1) : storedName
+            result.append(CameraSlot(index: index, recipe: settings.makeSlotRecipe(name: name)))
+        }
+        return result
+    }
+
+    private static func restoreCameraAfterSlotRead(
+        session: any FujifilmCameraSession,
+        mode: Int?,
+        drive: Int?
+    ) async {
+        if let mode {
+            try? await session.setMode(mode)
+        }
+        if let drive, drive == FujifilmSDK.DriveMode.movie {
+            try? await session.setDriveMode(drive)
+        }
+    }
+
+    private static func readOptional<T>(
+        _ operation: String,
+        _ body: () async throws -> T
+    ) async throws -> T? {
+        do {
+            return try await body()
+        } catch let error as FujifilmSDKError where error.isOptionalReadUnsupported {
+            return nil
+        }
+    }
+
+    private static func readSlotSettings(
+        from session: any FujifilmCameraSession
+    ) async throws -> FujifilmSlotSettings {
+        var settings = FujifilmSlotSettings()
+
+        settings.filmSimulationCode = try await readOptional("GetFilmSimulationMode") {
+            try await session.readPropValue(
+                operation: "GetFilmSimulationMode",
+                apiCode: FujifilmSDK.API.getFilmSimulationMode,
+                param: 1
+            )
+        }
+
+        let wbMode = try await readOptional("GetWBMode") {
+            try await session.wbMode()
+        }
+        settings.whiteBalanceCode = wbMode
+        if let wbMode {
+            if let tune = try await readOptional("GetWhiteBalanceTune", {
+                try await session.whiteBalanceTune(wbMode: wbMode)
+            }) {
+                settings.wbShiftR = tune.r
+                settings.wbShiftB = tune.b
+            }
+        }
+
+        settings.dynamicRangeCode = try await readOptional("GetDynamicRange") {
+            try await session.dynamicRange()
+        }
+        settings.dRangePriorityCode = try await readOptional("GetWideDynamicRange") {
+            try await session.readPropValue(
+                operation: "GetWideDynamicRange",
+                apiCode: FujifilmSDK.API.getWideDynamicRange,
+                param: 1
+            )
+        }
+        settings.highlightCode = try await readOptional("GetHighLightTone") {
+            try await session.readPropValue(
+                operation: "GetHighLightTone",
+                apiCode: FujifilmSDK.API.getHighLightTone,
+                param: 1
+            )
+        }
+        settings.shadowCode = try await readOptional("GetShadowTone") {
+            try await session.readPropValue(
+                operation: "GetShadowTone",
+                apiCode: FujifilmSDK.API.getShadowTone,
+                param: 1
+            )
+        }
+        settings.colorCode = try await readOptional("GetColorMode") {
+            try await session.readPropValue(
+                operation: "GetColorMode",
+                apiCode: FujifilmSDK.API.getColorMode,
+                param: 1
+            )
+        }
+        settings.sharpnessCode = try await readOptional("GetSharpness") {
+            try await session.readPropValue(
+                operation: "GetSharpness",
+                apiCode: FujifilmSDK.API.getSharpness,
+                param: 1
+            )
+        }
+        settings.clarityCode = try await readOptional("GetClarityMode") {
+            try await session.readPropValue(
+                operation: "GetClarityMode",
+                apiCode: FujifilmSDK.API.getClarityMode,
+                param: 1
+            )
+        }
+        settings.highISONRCode = try await readOptional("GetNoiseReduction") {
+            try await session.readPropValue(
+                operation: "GetNoiseReduction",
+                apiCode: FujifilmSDK.API.getNoiseReduction,
+                param: 1
+            )
+        }
+        if let mono = try await readOptional("GetMonochromaticColor", {
+            try await session.readPropPair(
+                operation: "GetMonochromaticColor",
+                apiCode: FujifilmSDK.API.getMonochromaticColor,
+                param: 2
+            )
+        }) {
+            settings.monochromaticWCCode = mono.0
+            settings.monochromaticMGCode = mono.1
+        }
+        settings.colorChromeEffectCode = try await readOptional("GetShadowing") {
+            try await session.readPropValue(
+                operation: "GetShadowing",
+                apiCode: FujifilmSDK.API.getShadowing,
+                param: 1
+            )
+        }
+        settings.colorChromeFXBlueCode = try await readOptional("GetColorChromeBlue") {
+            try await session.readPropValue(
+                operation: "GetColorChromeBlue",
+                apiCode: FujifilmSDK.API.getColorChromeBlue,
+                param: 1
+            )
+        }
+        settings.grainEffectCode = try await readOptional("GetGrainEffect") {
+            try await session.readPropValue(
+                operation: "GetGrainEffect",
+                apiCode: FujifilmSDK.API.getGrainEffect,
+                param: 1
+            )
+        }
+        settings.smoothSkinCode = try await readOptional("GetSmoothSkinEffect") {
+            try await session.readPropValue(
+                operation: "GetSmoothSkinEffect",
+                apiCode: FujifilmSDK.API.getSmoothSkinEffect,
+                param: 1
+            )
+        }
+        return settings
     }
 
     // MARK: Writing

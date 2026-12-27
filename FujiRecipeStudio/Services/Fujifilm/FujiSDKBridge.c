@@ -30,6 +30,12 @@ typedef long (*Fn_GetDeviceInfo)(void *, FujiSDKDeviceInformationRaw *);
 typedef long (*Fn_GetDeviceInfoEx)(void *, FujiSDKDeviceInformationRaw *, long *, long *);
 typedef long (*Fn_CapPriorityMode)(void *, long *, long *);
 typedef long (*Fn_SetPriorityMode)(void *, long);
+typedef long (*Fn_GetDynamicRange)(void *, long *);
+typedef long (*Fn_GetWBMode)(void *, long *);
+typedef long (*Fn_GetProp)(void *, long, long, ...);
+typedef long (*Fn_GetCustomSettingParameter)(void *, long, char *, long *, long *);
+
+#define FUJI_CUSTOM_SETTING_PARAMETER_COUNT 23
 typedef long (*Fn_GetMode)(void *, long *);
 typedef long (*Fn_SetMode)(void *, long);
 typedef long (*Fn_GetDriveMode)(void *, long *);
@@ -51,6 +57,10 @@ static Fn_GetDeviceInfo pGetDeviceInfo = NULL;
 static Fn_GetDeviceInfoEx pGetDeviceInfoEx = NULL;
 static Fn_CapPriorityMode pCapPriorityMode = NULL;
 static Fn_SetPriorityMode pSetPriorityMode = NULL;
+static Fn_GetDynamicRange pGetDynamicRange = NULL;
+static Fn_GetWBMode pGetWBMode = NULL;
+static Fn_GetProp pGetProp = NULL;
+static Fn_GetCustomSettingParameter pGetCustomSettingParameter = NULL;
 static Fn_GetMode pGetMode = NULL;
 static Fn_SetMode pSetMode = NULL;
 static Fn_GetDriveMode pGetDriveMode = NULL;
@@ -79,6 +89,10 @@ static void resetPointers(void) {
     pGetDeviceInfoEx = NULL;
     pCapPriorityMode = NULL;
     pSetPriorityMode = NULL;
+    pGetDynamicRange = NULL;
+    pGetWBMode = NULL;
+    pGetProp = NULL;
+    pGetCustomSettingParameter = NULL;
     pGetMode = NULL;
     pSetMode = NULL;
     pGetDriveMode = NULL;
@@ -130,6 +144,12 @@ int fuji_sdk_load(const char *xapi_bundle_path) {
     pGetDeviceInfoEx = (Fn_GetDeviceInfoEx)resolve("XSDK_GetDeviceInfoEx");
     pCapPriorityMode = (Fn_CapPriorityMode)resolve("XSDK_CapPriorityMode");
     pSetPriorityMode = (Fn_SetPriorityMode)resolve("XSDK_SetPriorityMode");
+    pGetDynamicRange = (Fn_GetDynamicRange)resolve("XSDK_GetDynamicRange");
+    pGetWBMode = (Fn_GetWBMode)resolve("XSDK_GetWBMode");
+    pGetProp = (Fn_GetProp)resolve("XSDK_GetProp");
+    // Exported by XAPI.bundle but not declared in the public headers. Used
+    // only as a read fallback in USB RAW CONV./BACKUP RESTORE mode.
+    pGetCustomSettingParameter = (Fn_GetCustomSettingParameter)resolve("XSDK_GetCustomSettingParameter");
     pGetMode = (Fn_GetMode)resolve("XSDK_GetMode");
     pSetMode = (Fn_SetMode)resolve("XSDK_SetMode");
     pGetDriveMode = (Fn_GetDriveMode)resolve("XSDK_GetDriveMode");
@@ -140,6 +160,7 @@ int fuji_sdk_load(const char *xapi_bundle_path) {
 
     int complete = pInit && pExit && pDetect && pOpenEx && pClose && pGetErrorNumber &&
         pGetDeviceInfo && pGetDeviceInfoEx && pCapPriorityMode && pSetPriorityMode &&
+        pGetDynamicRange && pGetWBMode && pGetProp &&
         pGetMode && pSetMode && pGetDriveMode && pSetDriveMode && pSetDynamicRange &&
         pSetWBMode && pSetProp;
 
@@ -284,6 +305,95 @@ int fuji_sdk_cap_priority_mode(void *handle, long *out_modes, long capacity, lon
 int fuji_sdk_set_priority_mode(void *handle, long mode) {
     if (!g_loaded || !pSetPriorityMode) return -1;
     return (int)pSetPriorityMode(handle, mode);
+}
+
+int fuji_sdk_get_dynamic_range(void *handle, long *out_value) {
+    if (!g_loaded || !pGetDynamicRange || !out_value) return -1;
+    long value = 0;
+    long result = pGetDynamicRange(handle, &value);
+    if (result == 0) *out_value = value;
+    return (int)result;
+}
+
+int fuji_sdk_get_wb_mode(void *handle, long *out_value) {
+    if (!g_loaded || !pGetWBMode || !out_value) return -1;
+    long value = 0;
+    long result = pGetWBMode(handle, &value);
+    if (result == 0) *out_value = value;
+    return (int)result;
+}
+
+int fuji_sdk_has_custom_setting_parameter(void) {
+    return (g_loaded && pGetCustomSettingParameter) ? 1 : 0;
+}
+
+int fuji_sdk_get_custom_setting_parameter(
+    void *handle,
+    long slot,
+    char *out_name,
+    int name_buffer_size,
+    long *out_values,
+    long *out_errors,
+    int count
+) {
+    if (!g_loaded || !pGetCustomSettingParameter || !out_values || !out_errors || count <= 0) return -1;
+    if (slot < 1 || slot > 7) return -1;
+
+    char name[256];
+    memset(name, 0, sizeof(name));
+    long values[FUJI_CUSTOM_SETTING_PARAMETER_COUNT];
+    long errors[FUJI_CUSTOM_SETTING_PARAMETER_COUNT];
+    memset(values, 0, sizeof(values));
+    memset(errors, 0, sizeof(errors));
+
+    long result = pGetCustomSettingParameter(handle, slot, name, values, errors);
+    if (result != 0) return (int)result;
+
+    if (out_name && name_buffer_size > 0) {
+        snprintf(out_name, (size_t)name_buffer_size, "%s", name);
+    }
+    int copied = count < FUJI_CUSTOM_SETTING_PARAMETER_COUNT ? count : FUJI_CUSTOM_SETTING_PARAMETER_COUNT;
+    for (int i = 0; i < copied; i++) {
+        out_values[i] = values[i];
+        out_errors[i] = errors[i];
+    }
+    for (int i = copied; i < count; i++) {
+        out_values[i] = 0;
+        out_errors[i] = -1;
+    }
+    return 0;
+}
+
+int fuji_sdk_get_prop1(void *handle, long api_code, long api_param, long *out_value) {
+    if (!g_loaded || !pGetProp || !out_value) return -1;
+    long value = 0;
+    long result = pGetProp(handle, api_code, api_param, &value);
+    if (result == 0) *out_value = value;
+    return (int)result;
+}
+
+int fuji_sdk_get_prop2(void *handle, long api_code, long api_param, long *out_value1, long *out_value2) {
+    if (!g_loaded || !pGetProp || !out_value1 || !out_value2) return -1;
+    long value1 = 0;
+    long value2 = 0;
+    long result = pGetProp(handle, api_code, api_param, &value1, &value2);
+    if (result == 0) {
+        *out_value1 = value1;
+        *out_value2 = value2;
+    }
+    return (int)result;
+}
+
+int fuji_sdk_get_white_balance_tune(void *handle, long wb_mode, long *out_r, long *out_b) {
+    if (!g_loaded || !pGetProp || !out_r || !out_b) return -1;
+    long r = 0;
+    long b = 0;
+    long result = pGetProp(handle, 0x2305L, 3L, wb_mode, &r, &b);
+    if (result == 0) {
+        *out_r = r;
+        *out_b = b;
+    }
+    return (int)result;
 }
 
 int fuji_sdk_get_mode(void *handle, long *out_mode) {
