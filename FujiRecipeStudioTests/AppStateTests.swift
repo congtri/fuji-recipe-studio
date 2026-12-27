@@ -1,0 +1,704 @@
+import XCTest
+@testable import FujiRecipeStudio
+
+private final class ClockBox: @unchecked Sendable {
+    var now: TimeInterval
+    init(_ now: TimeInterval) { self.now = now }
+}
+
+@MainActor
+final class AppStateTests: XCTestCase {
+
+    private func makeStore() -> (store: RecipeStore, directory: URL) {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("FujiRecipeStudioAppStateTests-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return (RecipeStore(directory: directory), directory)
+    }
+
+    private func makeState(
+        transport: (any CameraTransport)? = nil,
+        autoConnect: Bool = false,
+        clock: @escaping @Sendable () -> TimeInterval = { CFAbsoluteTimeGetCurrent() }
+    ) -> (state: AppState, directory: URL) {
+        let (store, directory) = makeStore()
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let state = AppState(
+            store: store,
+            transport: transport ?? StubCameraTransport(connectionDelay: .zero),
+            autoConnect: autoConnect,
+            clock: clock
+        )
+        return (state, directory)
+    }
+
+    private func makeUndoManager() -> UndoManager {
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        return undo
+    }
+
+    // MARK: - Undo
+
+    func testUndoCoalescerWindow() {
+        var coalescer = UndoCoalescer(window: 0.5)
+        XCTAssertFalse(coalescer.shouldCoalesce(.color, at: 0))
+        XCTAssertTrue(coalescer.shouldCoalesce(.color, at: 0.4))
+        // Sliding window: 0.4s after the previous change is still the same step.
+        XCTAssertTrue(coalescer.shouldCoalesce(.color, at: 0.8))
+        // 0.6s after the previous change starts a new step.
+        XCTAssertFalse(coalescer.shouldCoalesce(.color, at: 1.4))
+        // A different key never coalesces.
+        XCTAssertFalse(coalescer.shouldCoalesce(.sharpness, at: 1.5))
+        XCTAssertTrue(coalescer.shouldCoalesce(.sharpness, at: 1.9))
+        coalescer.reset()
+        XCTAssertNil(coalescer.lastKey)
+        XCTAssertFalse(coalescer.shouldCoalesce(.sharpness, at: 1.95))
+    }
+
+    func testUndoCoalescesConsecutiveChangesToSameKeyWithinHalfSecond() {
+        let box = ClockBox(100)
+        let (state, _) = makeState(clock: { box.now })
+        let undo = makeUndoManager()
+        state.attachUndoManager(undo)
+
+        XCTAssertEqual(state.currentRecipe.name, "Coastal Walk")
+        XCTAssertEqual(state.currentRecipe.parameters.color, 2)
+        XCTAssertFalse(state.isDirty)
+
+        // First event: 2 -> 3 registers one undo step.
+        box.now = 100.0
+        undo.beginUndoGrouping()
+        state.setParameter(.color, to: .color(3))
+        undo.endUndoGrouping()
+        XCTAssertEqual(state.currentRecipe.parameters.color, 3)
+        XCTAssertTrue(state.isDirty)
+        XCTAssertTrue(undo.canUndo)
+
+        // Consecutive changes to the same key inside 0.5 s are coalesced.
+        box.now = 100.2
+        state.setParameter(.color, to: .color(4))
+        box.now = 100.4
+        state.setParameter(.color, to: .color(1))
+        XCTAssertEqual(state.currentRecipe.parameters.color, 1)
+
+        // A single undo restores the value from before the coalesced sequence.
+        state.undo()
+        XCTAssertEqual(state.currentRecipe.parameters.color, 2)
+        XCTAssertFalse(state.isDirty)
+
+        state.redo()
+        XCTAssertEqual(state.currentRecipe.parameters.color, 1)
+        XCTAssertTrue(state.isDirty)
+
+        // After more than 0.5 s the same key starts a new undo step.
+        box.now = 101.0
+        undo.beginUndoGrouping()
+        state.setParameter(.color, to: .color(3))
+        undo.endUndoGrouping()
+        state.undo()
+        XCTAssertEqual(state.currentRecipe.parameters.color, 1)
+        state.undo()
+        XCTAssertEqual(state.currentRecipe.parameters.color, 2)
+    }
+
+    func testUndoDoesNotCoalesceDifferentKeys() {
+        let box = ClockBox(200)
+        let (state, _) = makeState(clock: { box.now })
+        let undo = makeUndoManager()
+        state.attachUndoManager(undo)
+
+        undo.beginUndoGrouping()
+        state.setParameter(.color, to: .color(4))
+        undo.endUndoGrouping()
+        box.now = 200.1
+        undo.beginUndoGrouping()
+        state.setParameter(.sharpness, to: .sharpness(2))
+        undo.endUndoGrouping()
+        // Same key quickly after a different key is a new step because the last key changed.
+        box.now = 200.2
+        undo.beginUndoGrouping()
+        state.setParameter(.color, to: .color(0))
+        undo.endUndoGrouping()
+
+        XCTAssertEqual(state.currentRecipe.parameters.color, 0)
+        XCTAssertEqual(state.currentRecipe.parameters.sharpness, 2)
+        state.undo()
+        XCTAssertEqual(state.currentRecipe.parameters.color, 4)
+        state.undo()
+        XCTAssertEqual(state.currentRecipe.parameters.sharpness, -1)
+        state.undo()
+        XCTAssertEqual(state.currentRecipe.parameters.color, 2)
+    }
+
+    func testUndoHandlesWBShiftAndFilmSimulation() {
+        let (state, _) = makeState()
+        let undo = makeUndoManager()
+        state.attachUndoManager(undo)
+
+        undo.beginUndoGrouping()
+        state.setWBShift(r: 7, b: 8)
+        undo.endUndoGrouping()
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftR, 7)
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftB, 8)
+
+        undo.beginUndoGrouping()
+        state.setParameter(.filmSimulation, to: .filmSimulation(.acros))
+        undo.endUndoGrouping()
+        XCTAssertEqual(state.currentRecipe.filmSimulation, .acros)
+        state.undo()
+        XCTAssertEqual(state.currentRecipe.filmSimulation, .classicChrome)
+        state.redo()
+        XCTAssertEqual(state.currentRecipe.filmSimulation, .acros)
+        state.revert()
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftR, 3)
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftB, -4)
+        XCTAssertEqual(state.currentRecipe.filmSimulation, .classicChrome)
+        XCTAssertFalse(state.isDirty)
+    }
+
+    // MARK: - Canvas of controls / model switching
+
+    func testMissingParameterAccessorsReturnTypedValues() {
+        let (state, _) = makeState()
+        XCTAssertEqual(state.value(for: .color), .color(2))
+        XCTAssertEqual(state.value(for: .highlight), .highlight(1))
+        XCTAssertEqual(state.value(for: .wbShift), .wbShift(r: 3, b: -4))
+        XCTAssertEqual(state.value(for: .filmSimulation), .filmSimulation(.classicChrome))
+        XCTAssertTrue(state.isSupported(.clarity))
+        XCTAssertFalse(state.isSupported(.areaOptimalDRange))
+    }
+
+    func testModelChangeKeepsStoredValuesButResetsUnsupportedPickers() {
+        let (state, _) = makeState()
+        // Start on the 3rd UI generation (raw 3) so smooth skin and auto WB are supported.
+        state.setEditorGeneration(.gen5)
+        XCTAssertEqual(state.editorGeneration, .gen5)
+        XCTAssertEqual(state.cameraModel, .xt5)
+        XCTAssertTrue(state.isSupported(.smoothSkin))
+
+        state.setParameter(.filmSimulation, to: .filmSimulation(.eternaCinema))
+        state.setParameter(.whiteBalance, to: .whiteBalance(.autoWhitePriority))
+        // Unsupported-after-change values stay stored.
+        state.setParameter(.clarity, to: .clarity(5))
+
+        // Switching to raw 2: clarity is supported, so its value stays.
+        state.setEditorGeneration(.gen4)
+        XCTAssertEqual(state.currentRecipe.filmSimulation, .eternaCinema)
+        XCTAssertEqual(state.currentRecipe.parameters.whiteBalance, .daylight) // unsupported option reset
+        XCTAssertEqual(state.currentRecipe.parameters.clarity, 5)
+        XCTAssertTrue(state.isDirty)
+
+        // Switching to raw 1: ETERNA is unsupported and resets to Classic Chrome.
+        state.setEditorGeneration(.gen3)
+        XCTAssertEqual(state.currentRecipe.filmSimulation, .classicChrome)
+        XCTAssertFalse(state.isSupported(.clarity))
+        // Stored value is kept in memory even though the control is unsupported.
+        XCTAssertEqual(state.currentRecipe.parameters.clarity, 5)
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftR, 3)
+        XCTAssertEqual(state.cameraModel, .xt3)
+    }
+
+    func testConnectionPillModelComesFromTransportNotEditorMenu() {
+        let (state, _) = makeState()
+        XCTAssertEqual(state.connectionState, .notConnected)
+        let connected = CameraConnectionState.connected(model: .xt4)
+        XCTAssertEqual(connected, .connected(model: .xt4))
+
+        state.setEditorGeneration(.gen5)
+        XCTAssertEqual(state.connectionState, .notConnected, "Editor generation must not change transport state")
+    }
+
+    func testRevertRestoresSavedValuesAndGeneration() {
+        let (state, _) = makeState()
+        state.setParameter(.color, to: .color(4))
+        state.setEditorGeneration(.gen3)
+        XCTAssertTrue(state.isDirty)
+        state.revert()
+        XCTAssertEqual(state.currentRecipe.parameters.color, 2)
+        XCTAssertEqual(state.editorGeneration, .gen4)
+        XCTAssertEqual(state.cameraModel, .xt4)
+        XCTAssertFalse(state.isDirty)
+    }
+
+    // MARK: - Save / open / new / delete / duplicate
+
+    func testNewRecipeSaveAndDeleteOpenRecipe() {
+        let (state, _) = makeState()
+        let originalCount = state.recipes.count
+        XCTAssertEqual(originalCount, 5)
+
+        state.requestNewRecipe()
+        XCTAssertEqual(state.screen, .editor)
+        XCTAssertEqual(state.currentRecipe.name, "Untitled")
+        XCTAssertFalse(state.isDirty)
+        XCTAssertEqual(state.recipes.count, originalCount, "An unsaved new recipe is not in My Recipes yet")
+
+        state.setParameter(.color, to: .color(1))
+        XCTAssertTrue(state.isDirty)
+        state.save()
+        XCTAssertFalse(state.isDirty)
+        XCTAssertEqual(state.recipes.count, originalCount + 1)
+        let saved = state.recipes.last
+        XCTAssertEqual(saved?.name, "Untitled")
+        XCTAssertEqual(saved?.parameters.color, 1)
+        XCTAssertEqual(saved?.id, state.currentRecipe.id)
+        XCTAssertGreaterThanOrEqual(saved?.updatedAt ?? .distantPast, saved?.createdAt ?? .distantFuture)
+
+        state.delete(state.currentRecipe)
+        XCTAssertEqual(state.recipes.count, originalCount)
+        XCTAssertEqual(state.currentRecipe.name, "Untitled")
+        XCTAssertNotEqual(state.currentRecipe.id, saved?.id)
+        XCTAssertFalse(state.isDirty)
+        XCTAssertFalse(state.recipes.contains { $0.id == saved?.id })
+    }
+
+    func testUnsavedChangesPromptSaveDiscardCancel() {
+        let (state, _) = makeState()
+        state.setParameter(.color, to: .color(4))
+        XCTAssertTrue(state.isDirty)
+
+        // Cancel keeps editing the dirty recipe.
+        state.requestOpen(state.recipes[1])
+        XCTAssertNotNil(state.unsavedPrompt)
+        XCTAssertEqual(state.unsavedPrompt?.action, .open(state.recipes[1]))
+        XCTAssertEqual(state.currentRecipe.name, "Coastal Walk")
+        state.resolveUnsavedPrompt(.cancel)
+        XCTAssertNil(state.unsavedPrompt)
+        XCTAssertEqual(state.currentRecipe.name, "Coastal Walk")
+        XCTAssertTrue(state.isDirty)
+
+        // Discard opens the target without saving the edit.
+        state.requestOpen(state.recipes[1])
+        state.resolveUnsavedPrompt(.discard)
+        XCTAssertEqual(state.currentRecipe.name, "Everyday Nostalgia")
+        XCTAssertFalse(state.isDirty)
+        XCTAssertEqual(state.recipes[0].parameters.color, 2)
+
+        // Save saves the open recipe first, then performs the pending action.
+        state.setParameter(.color, to: .color(-3))
+        state.requestNewRecipe()
+        XCTAssertNotNil(state.unsavedPrompt)
+        state.resolveUnsavedPrompt(.save)
+        XCTAssertEqual(state.recipes[1].parameters.color, -3)
+        XCTAssertEqual(state.currentRecipe.name, "Untitled")
+        XCTAssertFalse(state.isDirty)
+        XCTAssertEqual(state.screen, .editor)
+    }
+
+    func testSaveOnLeaveEditorSavesSilently() {
+        let (state, _) = makeState()
+        state.setSaveOnLeaveEditor(true)
+        state.setParameter(.color, to: .color(0))
+        state.requestOpen(state.recipes[2])
+        XCTAssertNil(state.unsavedPrompt)
+        XCTAssertEqual(state.currentRecipe.name, "Soft Monochrome")
+        XCTAssertEqual(state.recipes[0].parameters.color, 0)
+        XCTAssertFalse(state.isDirty)
+    }
+
+    func testOpeningRecipeUpgradesGenerationWhenItsFilmNeedsNewerModel() {
+        let (state, _) = makeState()
+        // Add a recipe with Nostalgic Neg. (needs raw 3) and open it via the prompt flow.
+        var future = Recipe(name: "Future Look", filmSimulation: .nostalgicNeg)
+        future.parameters.whiteBalance = .autoWhitePriority
+        state.recipes.append(future)
+        state.requestOpen(future)
+        XCTAssertEqual(state.currentRecipe.name, "Future Look")
+        XCTAssertEqual(state.editorGeneration, .gen5)
+        XCTAssertEqual(state.cameraModel, .xt5)
+        XCTAssertFalse(state.isDirty)
+    }
+
+    func testDuplicateRecipeCreatesFreshCopy() {
+        let (state, _) = makeState()
+        let original = state.recipes[0]
+        let copy = state.duplicate(original)
+        XCTAssertNotEqual(copy.id, original.id)
+        XCTAssertEqual(copy.name, "Coastal Walk (copy)")
+        XCTAssertEqual(copy.filmSimulation, original.filmSimulation)
+        XCTAssertEqual(copy.parameters, original.parameters)
+        XCTAssertEqual(copy.cameraModel, original.cameraModel)
+        XCTAssertEqual(state.recipes.count, 6)
+        XCTAssertEqual(state.recipes[1].id, copy.id)
+        XCTAssertEqual(state.recipes[1].name, "Coastal Walk (copy)")
+
+        // Duplicating the open dirty recipe copies the edited values.
+        state.setParameter(.color, to: .color(-1))
+        let dirtyCopy = state.duplicate(state.currentRecipe)
+        XCTAssertEqual(dirtyCopy.parameters.color, -1)
+        XCTAssertEqual(dirtyCopy.name, "Coastal Walk (copy)")
+        XCTAssertEqual(state.currentRecipe.parameters.color, -1)
+    }
+
+    // MARK: - Library
+
+    func testLibraryAddPreventsDuplicatesByName() {
+        let (state, _) = makeState()
+        let originalCount = state.recipes.count
+        let item = state.library[0]
+        XCTAssertEqual(item.name, "Kodachrome Skies")
+
+        XCTAssertTrue(state.addFromLibrary(item))
+        XCTAssertEqual(state.recipes.count, originalCount + 1)
+        let added = state.recipes.last
+        XCTAssertEqual(added?.name, item.name)
+        XCTAssertEqual(added?.filmSimulation, item.filmSimulation)
+        XCTAssertEqual(added?.parameters, item.parameters)
+        XCTAssertEqual(added?.cameraModel, item.compatibleModels.first)
+        XCTAssertFalse(state.recipes.contains { $0.id == item.id }, "Added recipe gets a fresh id")
+
+        // Adding the same library item twice is refused by name.
+        XCTAssertFalse(state.addFromLibrary(item))
+        XCTAssertEqual(state.recipes.count, originalCount + 1)
+
+        // Every other library item can be added once.
+        for other in state.library.dropFirst() {
+            XCTAssertTrue(state.addFromLibrary(other))
+            XCTAssertFalse(state.addFromLibrary(other))
+        }
+        XCTAssertEqual(state.recipes.count, originalCount + state.library.count)
+        XCTAssertTrue(state.selectedProfile != nil)
+    }
+
+    // MARK: - Profiles
+
+    func testSettingDefaultProfileClearsAllOthers() {
+        let (state, _) = makeState()
+        XCTAssertEqual(state.profiles.count, 3)
+        XCTAssertEqual(state.profiles.filter(\.isDefault).map(\.name), ["X-T4 · Default"])
+
+        let second = state.profiles[1]
+        state.setDefaultProfile(second.id)
+        XCTAssertEqual(state.profiles.filter(\.isDefault).map(\.name), ["X-T5 · Studio"])
+        XCTAssertFalse(state.profiles[0].isDefault)
+        XCTAssertFalse(state.profiles[2].isDefault)
+
+        let third = state.profiles[2]
+        state.setDefaultProfile(third.id)
+        XCTAssertEqual(state.profiles.filter(\.isDefault).map(\.name), ["X-T3 · Travel"])
+        XCTAssertEqual(state.profiles.filter(\.isDefault).count, 1)
+    }
+
+    func testProfileEditingAndValidation() {
+        let (state, _) = makeState()
+        let first = state.profiles[0]
+        XCTAssertFalse(state.renameProfile(first.id, to: "   "), "Empty names are rejected")
+        XCTAssertEqual(state.profiles[0].name, "X-T4 · Default")
+        XCTAssertTrue(state.renameProfile(first.id, to: "  Studio Body  "))
+        XCTAssertEqual(state.profiles[0].name, "Studio Body")
+
+        state.setProfileModel(first.id, to: .x100vi)
+        XCTAssertEqual(state.profiles[0].model, .x100vi)
+        XCTAssertEqual(SupportRules.featureRows(for: state.profiles[0].model.generation).unsupported, [.areaOptimalDRange])
+
+        state.setProfileFirmware(first.id, to: " 2.00 ")
+        XCTAssertEqual(state.profiles[0].firmwareVersion, "2.00")
+
+        let new = state.addProfile()
+        XCTAssertEqual(new.name, "New profile")
+        XCTAssertEqual(new.model, .xt4)
+        XCTAssertFalse(new.isDefault)
+        XCTAssertEqual(state.selectedProfileID, new.id)
+        XCTAssertEqual(state.profiles.count, 4)
+    }
+
+    func testDeletingLastProfileIsRefused() {
+        let (state, _) = makeState()
+        XCTAssertEqual(state.profiles.count, 3)
+
+        let first = state.profiles[0]
+        XCTAssertTrue(state.deleteProfile(first.id))
+        XCTAssertEqual(state.profiles.count, 2)
+        // Deleting the default promotes the first remaining profile.
+        XCTAssertTrue(state.profiles[0].isDefault)
+        XCTAssertEqual(state.profiles.filter(\.isDefault).count, 1)
+
+        let second = state.profiles[1]
+        XCTAssertTrue(state.deleteProfile(second.id))
+        XCTAssertEqual(state.profiles.count, 1)
+        XCTAssertTrue(state.profiles[0].isDefault)
+
+        let last = state.profiles[0]
+        state.requestDeleteProfile(last)
+        XCTAssertNil(state.pendingDeletion, "The last profile cannot even be queued for deletion")
+        XCTAssertFalse(state.deleteProfile(last.id))
+        XCTAssertEqual(state.profiles.count, 1)
+        XCTAssertTrue(state.profiles[0].isDefault)
+    }
+
+    func testProfileDeletionConfirmationFlow() {
+        let (state, _) = makeState()
+        let target = state.profiles[1]
+        state.requestDeleteProfile(target)
+        XCTAssertEqual(state.pendingDeletion?.name, target.name)
+        state.confirmDeletion()
+        XCTAssertNil(state.pendingDeletion)
+        XCTAssertEqual(state.profiles.count, 2)
+        XCTAssertFalse(state.profiles.contains { $0.id == target.id })
+
+        let another = state.profiles[0]
+        state.requestDeleteProfile(another)
+        state.cancelDeletion()
+        XCTAssertEqual(state.profiles.count, 2)
+    }
+
+    // MARK: - Settings
+
+    func testSettingsSettersPersistToStore() {
+        let (state, directory) = makeState()
+        state.setLanguage(.vietnamese)
+        state.setShowTooltips(false)
+        state.setSaveOnLeaveEditor(true)
+        state.setDefaultGeneration(.gen5)
+        state.setConfirmOverwriteSlot(false)
+        state.setAutoSelectProfileOnConnect(false)
+        state.setPreviewQuality(.accurate)
+        state.setShowGrainInPreview(false)
+
+        XCTAssertEqual(state.settings.language, .vietnamese)
+        XCTAssertEqual(state.settings.defaultGeneration, .gen5)
+        XCTAssertEqual(state.settings.previewQuality, .accurate)
+        XCTAssertFalse(state.settings.showGrainInPreview)
+
+        state.flushPendingSaves()
+        let reloaded = SettingsStore(store: RecipeStore(directory: directory)).load()
+        XCTAssertEqual(reloaded, state.settings)
+        XCTAssertFalse(state.tooltip != nil)
+    }
+
+    // MARK: - Shared spacing token
+
+    func testAreaSpacingFollowsWindowWidthOnlyNotCurrentScreen() {
+        let (state, _) = makeState()
+
+        state.updateWindowSize(CGSize(width: 1280, height: 800))
+        for screen in AppScreen.allCases {
+            state.screen = screen
+            XCTAssertEqual(state.areaSpacing, 8, "\(screen)")
+        }
+
+        state.updateWindowSize(CGSize(width: 1440, height: 900))
+        for screen in AppScreen.allCases {
+            state.screen = screen
+            XCTAssertEqual(state.areaSpacing, 10, "\(screen)")
+        }
+
+        state.updateWindowSize(CGSize(width: 1439, height: 1080))
+        XCTAssertEqual(state.areaSpacing, 8)
+        state.updateWindowSize(CGSize(width: 1920, height: 1080))
+        XCTAssertEqual(state.areaSpacing, 10)
+    }
+
+    // MARK: - WB Shift nudging
+
+    func testWBShiftNudgeStepsAndClampsToGridEdges() {
+        let (state, _) = makeState()
+        state.setWBShift(r: 0, b: 0)
+
+        // Arrow keys: 1 step.
+        state.nudgeWBShift(dr: 1, db: 0, step: 1)
+        state.nudgeWBShift(dr: 0, db: -1, step: 1)
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftR, 1)
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftB, -1)
+
+        // Shift + arrow: 3 steps.
+        state.nudgeWBShift(dr: 1, db: 0, step: 3)
+        state.nudgeWBShift(dr: 0, db: 1, step: 3)
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftR, 4)
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftB, 2)
+
+        // Values stop at +9 and -9.
+        for _ in 0..<10 {
+            state.nudgeWBShift(dr: 1, db: 1, step: 3)
+        }
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftR, 9)
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftB, 9)
+        for _ in 0..<10 {
+            state.nudgeWBShift(dr: -1, db: -1, step: 3)
+        }
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftR, -9)
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftB, -9)
+
+        // Setting values directly also clamps to -9...9.
+        state.setWBShift(r: 42, b: -42)
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftR, 9)
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftB, -9)
+    }
+
+    // MARK: - Camera transfer
+
+    func testWriteToSlotUpdatesSlotAndStatusWithoutChangingDirtyFlag() async throws {
+        let transport = StubCameraTransport(connectionDelay: .zero)
+        let (state, _) = makeState(transport: transport)
+        XCTAssertEqual(state.editorGeneration.rawValue, 2)
+
+        try await state.writeToSlot(3)
+        XCTAssertEqual(state.slots[3].recipe?.name, "Coastal Walk")
+        XCTAssertEqual(state.slots[3].recipe?.filmSimulation, .classicChrome)
+        XCTAssertEqual(state.transferStatus, "Wrote \"Coastal Walk\" (16 settings) to C4.")
+        XCTAssertFalse(state.transferStatusIsError)
+        XCTAssertFalse(state.isDirty)
+        XCTAssertEqual(state.usedSlotCount, 4)
+
+        // The stub transport received the sanitized snapshot.
+        let stubSlots = try await transport.readSlots()
+        XCTAssertEqual(stubSlots[3].recipe?.name, "Coastal Walk")
+        XCTAssertEqual(stubSlots[3].recipe?.parameters, state.slots[3].recipe?.parameters)
+
+        // Writing does not change isDirty.
+        state.setParameter(.color, to: .color(4))
+        XCTAssertTrue(state.isDirty)
+        try await state.writeToSlot(4)
+        XCTAssertTrue(state.isDirty)
+        XCTAssertEqual(state.transferStatus, "Wrote \"Coastal Walk\" (16 settings) to C5.")
+        XCTAssertEqual(state.usedSlotCount, 5)
+    }
+
+    func testWriteToSlotWithACROSIncludesMonochromaticKeys() async throws {
+        let transport = StubCameraTransport(connectionDelay: .zero)
+        let (state, _) = makeState(transport: transport)
+        state.setParameter(.filmSimulation, to: .filmSimulation(.acros))
+        try await state.writeToSlot(3)
+        XCTAssertEqual(state.transferStatus, "Wrote \"Coastal Walk\" (18 settings) to C4.")
+        XCTAssertEqual(state.slots[3].recipe?.filmSimulation, .acros)
+    }
+
+    func testWriteToSlotOutOfRangeThrows() async {
+        let (state, _) = makeState()
+        do {
+            try await state.writeToSlot(7)
+            XCTFail("Expected slotOutOfRange")
+        } catch {
+            XCTAssertEqual(error as? CameraTransportError, .slotOutOfRange(7))
+        }
+    }
+
+    func testOverwriteConfirmationFlow() async throws {
+        let transport = StubCameraTransport(connectionDelay: .zero)
+        let (state, _) = makeState(transport: transport)
+
+        // C1 is filled, so requesting a write queues the confirmation.
+        state.requestWriteToSlot(0)
+        XCTAssertEqual(state.screen, .transfer)
+        XCTAssertEqual(state.pendingOverwrite?.slotIndex, 0)
+        XCTAssertEqual(state.pendingOverwrite?.existingName, "Coastal Walk")
+        XCTAssertEqual(state.slots[0].recipe?.filmSimulation, .classicChrome, "Slot is unchanged until confirmed")
+
+        state.cancelOverwrite()
+        XCTAssertNil(state.pendingOverwrite)
+        XCTAssertEqual(state.slots[0].recipe?.filmSimulation, .classicChrome)
+
+        // Change the film to ACROS, request again, and confirm.
+        state.setEditorGeneration(.gen4)
+        state.setParameter(.filmSimulation, to: .filmSimulation(.acros))
+        state.requestWriteToSlot(0)
+        XCTAssertNotNil(state.pendingOverwrite)
+        state.confirmOverwrite()
+        XCTAssertNil(state.pendingOverwrite)
+        // The write runs in a task; wait for it to finish.
+        for _ in 0..<50 where state.slots[0].recipe?.filmSimulation != .acros {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(state.slots[0].recipe?.filmSimulation, .acros)
+        XCTAssertEqual(state.transferStatus, "Wrote \"Coastal Walk\" (18 settings) to C1.")
+    }
+
+    func testConfirmOverwriteSettingOffWritesWithoutSheet() async throws {
+        let (state, _) = makeState()
+        state.setConfirmOverwriteSlot(false)
+        state.selectSlot(3)
+        state.requestWriteToSlot(3)
+        XCTAssertNil(state.pendingOverwrite)
+        for _ in 0..<50 where state.slots[3].recipe == nil {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(state.slots[3].recipe?.name, "Coastal Walk")
+        XCTAssertEqual(state.transferStatusIsError, false)
+    }
+
+    func testStubTransportConnectAndReadSlots() async throws {
+        let transport = StubCameraTransport(connectionDelay: .milliseconds(5))
+        var iterator = transport.connectionState.makeAsyncIterator()
+        let connectTask = Task { try await transport.connect() }
+        let first = await iterator.next()
+        let second = await iterator.next()
+        try await connectTask.value
+        XCTAssertEqual(first, .connecting)
+        XCTAssertEqual(second, .connected(model: .xt4))
+
+        let slots = try await transport.readSlots()
+        XCTAssertEqual(slots.count, 7)
+        let snapshot = SlotRecipe(name: "Test", filmSimulation: .acros, parameters: RecipeParameters())
+        try await transport.write(snapshot, to: 2, model: .xt4)
+        let updated = try await transport.readSlots()
+        XCTAssertEqual(updated[2].recipe?.name, "Test")
+
+        do {
+            try await transport.write(snapshot, to: 9, model: .xt4)
+            XCTFail("Expected slotOutOfRange")
+        } catch {
+            XCTAssertEqual(error as? CameraTransportError, .slotOutOfRange(9))
+        }
+    }
+
+    // MARK: - Connection observation
+
+    func testStubTransportConnectsAutomaticallyAndSelectsProfile() async throws {
+        let transport = StubCameraTransport(connectionDelay: .milliseconds(10))
+        let (state, _) = makeState(transport: transport, autoConnect: true)
+        for _ in 0..<60 where !state.isConnected {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(state.connectionState, .connected(model: .xt4))
+        XCTAssertEqual(state.connectedModel, .xt4)
+        // Auto-select picks the X-T4 profile when connecting.
+        XCTAssertEqual(state.profiles.first(where: { $0.id == state.selectedProfileID })?.model, .xt4)
+
+        // Changing the editor generation does not change the transport/pill model.
+        state.setEditorGeneration(.gen6)
+        XCTAssertEqual(state.connectionState, .connected(model: .xt4))
+        XCTAssertEqual(state.connectedModel, .xt4)
+    }
+
+    // MARK: - Import & persistence
+
+    func testImportRecipeFromJSONFile() throws {
+        let (state, directory) = makeState()
+        let recipe = Recipe(name: "Imported Look", filmSimulation: .astia)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let url = directory.appendingPathComponent("import.json")
+        try encoder.encode(recipe).write(to: url)
+
+        state.importRecipe(from: url)
+        XCTAssertNil(state.importErrorMessage)
+        XCTAssertEqual(state.recipes.count, 6)
+        XCTAssertEqual(state.currentRecipe.name, "Imported Look")
+        XCTAssertEqual(state.currentRecipe.filmSimulation, .astia)
+        XCTAssertNotEqual(state.currentRecipe.id, recipe.id)
+        XCTAssertEqual(state.currentRecipe.cameraModel, .xt4)
+
+        // Invalid files surface an error instead of crashing.
+        let badURL = directory.appendingPathComponent("bad.json")
+        try Data("{\"not\": \"a recipe\"}".utf8).write(to: badURL)
+        state.importRecipe(from: badURL)
+        XCTAssertNotNil(state.importErrorMessage)
+    }
+
+    func testFlushPersistsCurrentState() {
+        let (state, directory) = makeState()
+        state.addFromLibrary(state.library[0])
+        state.setDefaultProfile(state.profiles[1].id)
+        state.setLanguage(.vietnamese)
+        state.flushPendingSaves()
+
+        let store = RecipeStore(directory: directory)
+        XCTAssertEqual(store.loadRecipes().count, 6)
+        XCTAssertEqual(store.loadProfiles().first(where: { $0.isDefault })?.name, "X-T5 · Studio")
+        XCTAssertEqual(store.loadSettings().language, .vietnamese)
+        XCTAssertEqual(store.loadSlots().count, 7)
+    }
+}

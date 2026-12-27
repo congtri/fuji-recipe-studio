@@ -1,0 +1,189 @@
+[
+  {
+    "id": "C1000000-0000-4000-8000-000000000001",
+    "name": "Kodachrome Skies",
+    "filmSimulation": "Classic Chrome",
+    "compatibleModels": [
+      "xt4",
+      "xt5",
+      "x100vi"
+    ],
+    "parameters": {
+      "whiteBalance": "Daylight",
+      "wbShiftR": 3,
+      "wbShiftB": -4,
+      "dynamicRange": "DR400",
+      "dRangePriority": "Off",
+      "areaOptimalDRange": "On",
+      "highlight": 0,
+      "shadow": 1,
+      "color": 3,
+      "sharpness": 0,
+      "clarity": 1,
+      "highISONR": -4,
+      "monochromaticWC": 0,
+      "monochromaticMG": 0,
+      "colorChromeEffect": "Strong",
+      "colorChromeFXBlue": "Weak",
+      "grainRoughness": "Weak",
+      "grainSize": "Small",
+      "smoothSkin": "Off"
+    }
+  },
+  {
+    "id": "C1000000-0000-4000-8000-000000000002",
+    "name": "Nostalgic Summer",
+    "filmSimulation": "Nostalgic Neg.",
+    "compatibleModels": [
+      "xt5",
+      "xh2",
+      "x100vi"
+    ],
+    "parameters": {
+      "whiteBalance": "Auto",
+      "wbShiftR": 2,
+      "wbShiftB": -2,
+      "dynamicRange": "DR400",
+      "dRangePriority": "Auto",
+      "areaOptimalDRange": "On",
+      "highlight": -1,
+      "shadow": 2,
+      "color": 2,
+      "sharpness": -1,
+      "clarity": -1,
+      "highISONR": -3,
+      "monochromaticWC": 0,
+      "monochromaticMG": 0,
+      "colorChromeEffect": "Strong",
+      "colorChromeFXBlue": "Strong",
+      "grainRoughness": "Weak",
+      "grainSize": "Large",
+      "smoothSkin": "Off"
+    }
+  },
+  {
+    "id": "C1000000-0000-4000-8000-000000000003",
+    "name": "Neon Night",
+    "filmSimulation": "Classic Neg.",
+    "compatibleModels": [
+      "xt4",
+      "x100v",
+      "xs10"
+    ],
+    "parameters": {
+      "whiteBalance": "Auto",
+      "wbShiftR": 4,
+      "wbShiftB": -5,
+      "dynamicRange": "DR200",
+      "dRangePriority": "Off",
+      "areaOptimalDRange": "On",
+      "highlight": -2,
+      "shadow": 2,
+      "color": 2,
+      "sharpness": -1,
+      "clarity": 1,
+      "highISONR": -4,
+      "monochromaticWC": 0,
+      "monochromaticMG": 0,
+      "colorChromeEffect": "Strong",
+      "colorChromeFXBlue": "Strong",
+      "grainRoughness": "Strong",
+      "grainSize": "Large",
+      "smoothSkin": "Off"
+    }
+  },
+  {
+    "id": "C1000000-0000-4000-8000-000000000004",
+    "name": "Emerald Forest",
+    "filmSimulation": "Velvia / Vivid",
+    "compatibleModels": [
+      "xt4",
+      "xt30ii",
+      "xs10"
+    ],
+    "parameters": {
+      "whiteBalance": "Daylight",
+      "wbShiftR": 1,
+      "wbShiftB": -2,
+      "dynamicRange": "DR400",
+      "dRangePriority": "Off",
+      "areaOptimalDRange": "On",
+      "highlight": -1,
+      "shadow": 2,
+      "color": 4,
+      "sharpness": 1,
+      "clarity": 1,
+      "highISONR": -4,
+      "monochromaticWC": 0,
+      "monochromaticMG": 0,
+      "colorChromeEffect": "Strong",
+      "colorChromeFXBlue": "Weak",
+      "grainRoughness": "Off",
+      "grainSize": "Small",
+      "smoothSkin": "Off"
+    }
+  },
+  {
+    "id": "C1000000-0000-4000-8000-000000000005",
+    "name": "Silver Grain",
+    "filmSimulation": "ACROS",
+    "compatibleModels": [
+      "xt4",
+      "xpro3",
+      "xt30ii"
+    ],
+    "parameters": {
+      "whiteBalance": "Daylight",
+      "wbShiftR": 2,
+      "wbShiftB": -1,
+      "dynamicRange": "DR400",
+      "dRangePriority": "Off",
+      "areaOptimalDRange": "On",
+      "highlight": 1,
+      "shadow": 2,
+      "color": 0,
+      "sharpness": 1,
+      "clarity": 2,
+      "highISONR": -4,
+      "monochromaticWC": 3,
+      "monochromaticMG": -2,
+      "colorChromeEffect": "Strong",
+      "colorChromeFXBlue": "Weak",
+      "grainRoughness": "Strong",
+      "grainSize": "Large",
+      "smoothSkin": "Off"
+    }
+  },
+  {
+    "id": "C1000000-0000-4000-8000-000000000006",
+    "name": "REALA Portrait",
+    "filmSimulation": "REALA ACE",
+    "compatibleModels": [
+      "xt5",
+      "xh2",
+      "x100vi",
+      "xt6"
+    ],
+    "parameters": {
+      "whiteBalance": "Auto",
+      "wbShiftR": 1,
+      "wbShiftB": 1,
+      "dynamicRange": "DR400",
+      "dRangePriority": "Auto",
+      "areaOptimalDRange": "On",
+      "highlight": -1,
+      "shadow": 1,
+      "color": 1,
+      "sharpness": -1,
+      "clarity": -1,
+      "highISONR": -3,
+      "monochromaticWC": 0,
+      "monochromaticMG": 0,
+      "colorChromeEffect": "Strong",
+      "colorChromeFXBlue": "Weak",
+      "grainRoughness": "Off",
+      "grainSize": "Small",
+      "smoothSkin": "Weak"
+    }
+  }
+]

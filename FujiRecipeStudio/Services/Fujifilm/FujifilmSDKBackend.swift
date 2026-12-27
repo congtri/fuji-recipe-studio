@@ -1,0 +1,347 @@
+import Foundation
+
+// MARK: - Model types
+
+struct FujifilmDeviceInfo: Equatable, Sendable {
+    let product: String
+    let firmware: String
+    let serialNumber: String
+    let interfaceType: String
+}
+
+struct FujifilmDetectedCamera: Equatable, Sendable {
+    let index: Int
+}
+
+enum FujifilmSDKError: Error, Equatable, Sendable {
+    case libraryUnavailable
+    case notInitialized
+    case callFailed(operation: String, apiCode: Int, errorCode: Int)
+    case connectionLost(operation: String)
+
+    var isUnsupported: Bool {
+        guard case .callFailed(_, _, let code) = self else { return false }
+        return code == FujifilmSDKErrorCode.unsupported || code == FujifilmSDKErrorCode.apiNotFound
+    }
+
+    var isConnectionLost: Bool {
+        switch self {
+        case .connectionLost:
+            return true
+        case .callFailed(_, _, let code):
+            return code == FujifilmSDKErrorCode.communication || code == FujifilmSDKErrorCode.timeout
+        default:
+            return false
+        }
+    }
+
+    var isTransientBusy: Bool {
+        guard case .callFailed(_, _, let code) = self else { return false }
+        return code == FujifilmSDKErrorCode.busy || code == FujifilmSDKErrorCode.runningOtherFunction
+    }
+}
+
+extension FujifilmSDKError: LocalizedError {
+    var errorDescription: String? {
+        switch self {
+        case .libraryUnavailable:
+            return L("connection.sdkLoadFailed")
+        case .notInitialized:
+            return L("connection.sdkNotInitialized")
+        case .connectionLost:
+            return L("error.cameraDisconnected")
+        case .callFailed(let operation, let apiCode, let errorCode):
+            return LF(
+                "error.cameraSDK",
+                operation,
+                UInt32(truncatingIfNeeded: apiCode),
+                UInt32(truncatingIfNeeded: errorCode)
+            )
+        }
+    }
+}
+
+// MARK: - Backend abstractions (injectable for tests)
+
+/// Owns the process-wide SDK lifecycle and enumerates/opens cameras.
+protocol FujifilmSDKBackend: Sendable {
+    func initialize() async throws
+    func shutdown() async
+    func detectCameras() async throws -> [FujifilmDetectedCamera]
+    func openCamera(_ camera: FujifilmDetectedCamera) async throws -> any FujifilmCameraSession
+}
+
+/// One open camera session.
+protocol FujifilmCameraSession: Sendable {
+    func deviceInfo() async throws -> FujifilmDeviceInfo
+    func supportedAPICodes() async throws -> Set<Int>
+
+    func priorityModes() async throws -> [Int]
+    func setPriorityMode(_ mode: Int) async throws
+
+    func currentMode() async throws -> Int
+    func setMode(_ mode: Int) async throws
+    func driveMode() async throws -> Int
+    func setDriveMode(_ mode: Int) async throws
+
+    func setDynamicRange(_ value: Int) async throws
+    func setWBMode(_ value: Int) async throws
+    func setProp(operation: String, apiCode: Int, param: Int, values: [Int]) async throws
+    func close() async
+}
+
+// MARK: - Live SDK backend
+
+enum FujifilmSDKDiagnostics {
+    static func error(operation: String, handle: UnsafeMutableRawPointer?) -> FujifilmSDKError {
+        var apiCode = 0
+        var errorCode = 0
+        if fuji_sdk_is_loaded() != 0 {
+            _ = fuji_sdk_get_error_number(handle, &apiCode, &errorCode)
+        }
+        if errorCode == FujifilmSDKErrorCode.communication || errorCode == FujifilmSDKErrorCode.timeout {
+            return .connectionLost(operation: operation)
+        }
+        return .callFailed(operation: operation, apiCode: apiCode, errorCode: errorCode)
+    }
+}
+
+/// Loads `XAPI.bundle` from the app bundle at runtime and calls the Fujifilm
+/// SDK through the C bridge. See the SDK Programming Reference sections 1.1.2,
+/// 2 (state diagram S0–S3) and 4.1.
+actor LiveFujifilmSDKBackend: FujifilmSDKBackend {
+    private let bundlePath: String?
+    private var loaded = false
+    private var initialized = false
+
+    init(bundlePath: String? = Bundle.main.path(forResource: "XAPI", ofType: "bundle")) {
+        self.bundlePath = bundlePath
+    }
+
+    func initialize() async throws {
+        if initialized { return }
+        guard let bundlePath, !bundlePath.isEmpty else {
+            throw FujifilmSDKError.libraryUnavailable
+        }
+        if !loaded {
+            guard fuji_sdk_load(bundlePath) == 0 else {
+                throw FujifilmSDKError.libraryUnavailable
+            }
+            loaded = true
+        }
+        let result = fuji_sdk_init()
+        guard result == 0 else {
+            throw FujifilmSDKDiagnostics.error(operation: "XSDK_Init", handle: nil)
+        }
+        initialized = true
+    }
+
+    func shutdown() async {
+        guard initialized else { return }
+        // SDK manual section 4.1.3.3: wait at least 600 ms after XSDK_Close()
+        // before calling XSDK_Exit().
+        try? await Task.sleep(for: .milliseconds(600))
+        _ = fuji_sdk_exit()
+        initialized = false
+        if loaded {
+            fuji_sdk_unload()
+            loaded = false
+        }
+    }
+
+    func detectCameras() async throws -> [FujifilmDetectedCamera] {
+        guard initialized else { throw FujifilmSDKError.notInitialized }
+        var count = 0
+        let result = fuji_sdk_detect_usb(&count)
+        guard result == 0 else {
+            throw FujifilmSDKDiagnostics.error(operation: "XSDK_Detect", handle: nil)
+        }
+        guard count > 0 else { return [] }
+        return (0..<count).map { FujifilmDetectedCamera(index: $0) }
+    }
+
+    func openCamera(_ camera: FujifilmDetectedCamera) async throws -> any FujifilmCameraSession {
+        guard initialized else { throw FujifilmSDKError.notInitialized }
+        var handle: UnsafeMutableRawPointer?
+        var cameraMode = 0
+        let result = fuji_sdk_open_enum(camera.index, &handle, &cameraMode)
+        guard result == 0, let handle else {
+            throw FujifilmSDKDiagnostics.error(operation: "XSDK_OpenEx", handle: nil)
+        }
+        return LiveFujifilmCameraSession(handle: handle)
+    }
+}
+
+/// One open camera handle. All calls are serialized by the actor.
+actor LiveFujifilmCameraSession: FujifilmCameraSession {
+    private let handle: UnsafeMutableRawPointer
+    private var closed = false
+
+    init(handle: UnsafeMutableRawPointer) {
+        self.handle = handle
+    }
+
+    private func perform(_ operation: String, _ body: () -> Int32) async throws {
+        var attempts = 0
+        while true {
+            let result = body()
+            if result == 0 { return }
+            let error = FujifilmSDKDiagnostics.error(operation: operation, handle: handle)
+            if error.isTransientBusy, attempts < 3 {
+                attempts += 1
+                try? await Task.sleep(for: .milliseconds(150))
+                continue
+            }
+            throw error
+        }
+    }
+
+    func deviceInfo() async throws -> FujifilmDeviceInfo {
+        var product = [CChar](repeating: 0, count: 256)
+        var firmware = [CChar](repeating: 0, count: 256)
+        var serial = [CChar](repeating: 0, count: 256)
+        var interface = [CChar](repeating: 0, count: 256)
+        let handle = self.handle
+        try await perform("XSDK_GetDeviceInfo") {
+            fuji_sdk_get_device_info(handle, &product, &firmware, &serial, &interface, 256)
+        }
+        return FujifilmDeviceInfo(
+            product: decodeCString(product),
+            firmware: decodeCString(firmware),
+            serialNumber: decodeCString(serial),
+            interfaceType: decodeCString(interface)
+        )
+    }
+
+    func supportedAPICodes() async throws -> Set<Int> {
+        var count = 0
+        let first = fuji_sdk_get_supported_api_codes(handle, nil, 0, &count)
+        guard first == 0 else {
+            throw FujifilmSDKDiagnostics.error(operation: "XSDK_GetDeviceInfoEx", handle: handle)
+        }
+        guard count > 0 else { return [] }
+        var codes = [Int](repeating: 0, count: count)
+        var fetched = 0
+        let result = fuji_sdk_get_supported_api_codes(handle, &codes, count, &fetched)
+        guard result == 0 else {
+            throw FujifilmSDKDiagnostics.error(operation: "XSDK_GetDeviceInfoEx", handle: handle)
+        }
+        if fetched < codes.count {
+            codes.removeLast(codes.count - fetched)
+        }
+        return Set(codes)
+    }
+
+    func priorityModes() async throws -> [Int] {
+        var count = 0
+        let first = fuji_sdk_cap_priority_mode(handle, nil, 0, &count)
+        guard first == 0 else {
+            throw FujifilmSDKDiagnostics.error(operation: "XSDK_CapPriorityMode", handle: handle)
+        }
+        guard count > 0 else { return [] }
+        var modes = [Int](repeating: 0, count: count)
+        var fetched = 0
+        let result = fuji_sdk_cap_priority_mode(handle, &modes, count, &fetched)
+        guard result == 0 else {
+            throw FujifilmSDKDiagnostics.error(operation: "XSDK_CapPriorityMode", handle: handle)
+        }
+        if fetched < modes.count {
+            modes.removeLast(modes.count - fetched)
+        }
+        return modes
+    }
+
+    func setPriorityMode(_ mode: Int) async throws {
+        let handle = self.handle
+        try await perform("XSDK_SetPriorityMode") {
+            fuji_sdk_set_priority_mode(handle, mode)
+        }
+    }
+
+    func currentMode() async throws -> Int {
+        var mode = 0
+        let handle = self.handle
+        try await perform("XSDK_GetMode") {
+            fuji_sdk_get_mode(handle, &mode)
+        }
+        return mode
+    }
+
+    func setMode(_ mode: Int) async throws {
+        let handle = self.handle
+        try await perform("XSDK_SetMode") {
+            fuji_sdk_set_mode(handle, mode)
+        }
+    }
+
+    func driveMode() async throws -> Int {
+        var mode = 0
+        let handle = self.handle
+        try await perform("XSDK_GetDriveMode") {
+            fuji_sdk_get_drive_mode(handle, &mode)
+        }
+        return mode
+    }
+
+    func setDriveMode(_ mode: Int) async throws {
+        let handle = self.handle
+        try await perform("XSDK_SetDriveMode") {
+            fuji_sdk_set_drive_mode(handle, mode)
+        }
+    }
+
+    func setDynamicRange(_ value: Int) async throws {
+        let handle = self.handle
+        try await perform("XSDK_SetDynamicRange") {
+            fuji_sdk_set_dynamic_range(handle, value)
+        }
+    }
+
+    func setWBMode(_ value: Int) async throws {
+        let handle = self.handle
+        try await perform("XSDK_SetWBMode") {
+            fuji_sdk_set_wb_mode(handle, value)
+        }
+    }
+
+    func setProp(operation: String, apiCode: Int, param: Int, values: [Int]) async throws {
+        let handle = self.handle
+        switch values.count {
+        case 1:
+            let value = values[0]
+            try await perform(operation) {
+                fuji_sdk_set_prop1(handle, apiCode, param, value)
+            }
+        case 2:
+            let value1 = values[0]
+            let value2 = values[1]
+            try await perform(operation) {
+                fuji_sdk_set_prop2(handle, apiCode, param, value1, value2)
+            }
+        case 3:
+            let value1 = values[0]
+            let value2 = values[1]
+            let value3 = values[2]
+            try await perform(operation) {
+                fuji_sdk_set_prop3(handle, apiCode, param, value1, value2, value3)
+            }
+        default:
+            throw FujifilmSDKError.callFailed(
+                operation: operation,
+                apiCode: apiCode,
+                errorCode: FujifilmSDKErrorCode.parameter
+            )
+        }
+    }
+
+    func close() async {
+        guard !closed else { return }
+        closed = true
+        _ = fuji_sdk_close(handle)
+    }
+}
+
+private func decodeCString(_ buffer: [CChar]) -> String {
+    let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+    return String(decoding: bytes, as: UTF8.self)
+}

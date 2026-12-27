@@ -1,0 +1,80 @@
+# Fuji Recipe Studio
+
+A native macOS SwiftUI app for editing Fujifilm film simulation recipes and writing them to camera custom slots.
+
+## Requirements
+
+- macOS 14 or later
+- Xcode 16 or later (Swift 6)
+- The **FUJIFILM X Series and GFX System Digital Camera Control SDK** (macOS), downloaded separately from Fujifilm
+
+## Fujifilm SDK setup (required before building)
+
+The Fujifilm SDK is proprietary and is governed by Fujifilm's End User License Agreement. It is **not committed to this repository** (`FujifilmSDK/` is in `.gitignore`). Every developer must download it directly from Fujifilm:
+
+1. Open <https://www.fujifilm-x.com/vi-vn/camera-control-sdk/>.
+2. Choose **For Individuals**, read and accept the End User License Agreement, and download the SDK zip.
+3. Install the macOS runtime into this repository with:
+
+   ```bash
+   ./scripts/setup_fujifilm_sdk.sh
+   ```
+
+   The script opens the Fujifilm page, waits while you download the SDK, then finds the downloaded zip in `~/Downloads` (or you can pass the path explicitly):
+
+   ```bash
+   ./scripts/setup_fujifilm_sdk.sh ~/Downloads/SDK13410.zip
+   ```
+
+You can also extract the SDK manually and place its macOS runtime so the project ends up with:
+
+```text
+FujifilmSDK/
+  REDISTRIBUTABLES/
+    macOS/
+      SDK_<version>/
+        XAPI.bundle
+        FTLPTP.dylib
+        FTLPTPIP.dylib
+        XSDK.DAT
+        FF0000API.bundle ... FF0022API.bundle
+```
+
+Only `REDISTRIBUTABLES/macOS/SDK_<version>/` is needed for building; headers, manuals, other platforms, and samples can be omitted.
+
+If you open the project in Xcode before installing the SDK, the **Fujifilm SDK** build phase stops the build with an error that includes the Fujifilm download URL and the setup command. When the SDK is present, that build phase copies the runtime files into the app's `Resources` folder automatically, so the app loads `XAPI.bundle` at runtime. The version folder name does not need to be changed in the Xcode project when Fujifilm releases a newer SDK.
+
+## Build and run
+
+Open `FujiRecipeStudio.xcodeproj` in Xcode and run the `FujiRecipeStudio` scheme, or build from the command line:
+
+```bash
+xcodebuild build \
+  -project FujiRecipeStudio.xcodeproj \
+  -scheme FujiRecipeStudio \
+  -destination 'platform=macOS' \
+  -derivedDataPath build/DerivedData
+```
+
+Run tests:
+
+```bash
+xcodebuild test \
+  -project FujiRecipeStudio.xcodeproj \
+  -scheme FujiRecipeStudio \
+  -destination 'platform=macOS' \
+  -derivedDataPath build/DerivedData
+```
+
+## Demo stub transport
+
+No camera is required. To run with the in-memory demo transport instead of probing USB for a real camera, set `FUJI_RECIPE_STUDIO_TRANSPORT=stub` in the scheme's environment variables. UI tests use this automatically.
+
+## Project files
+
+- `FujiRecipeStudio/` — app source, features, services, and resources
+- `Config/` — entitlements and C bridging header
+- `FujiRecipeStudioTests/`, `FujiRecipeStudioUITests/` — unit and UI tests
+- `docs/` — design and implementation specifications
+- `scripts/` — SDK setup/build helpers and asset/project generators
+- `scripts/generate_xcodeproj.py` — regenerates `FujiRecipeStudio.xcodeproj` if needed

@@ -1,0 +1,17 @@
+# Proprietary Fujifilm Camera Control SDK. Download it separately and place it
+# under FujifilmSDK/ (see README.md and scripts/setup_fujifilm_sdk.sh).
+/FujifilmSDK/
+
+# Build output and Xcode local state
+/build/
+/DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcresult
+
+# macOS and tooling noise
+.DS_Store
+*.profraw
+__pycache__/
+*.pyc
+.swiftpm/

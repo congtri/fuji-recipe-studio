@@ -1,0 +1,274 @@
+import XCTest
+@testable import FujiRecipeStudio
+
+final class PersistenceTests: XCTestCase {
+
+    private func makeTempDirectory() -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("FujiRecipeStudioTests-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    private func jsonObject(at url: URL) throws -> [String: Any] {
+        let data = try Data(contentsOf: url)
+        let object = try JSONSerialization.jsonObject(with: data)
+        return try XCTUnwrap(object as? [String: Any])
+    }
+
+    // MARK: Defensive decoding
+
+    func testDecoderFallsBackToDefaultsForUnknownEnumValues() throws {
+        let json = """
+        {
+          "whiteBalance": "Alien Light",
+          "wbShiftR": 99,
+          "wbShiftB": -99,
+          "dynamicRange": "DR999",
+          "dRangePriority": "Extreme",
+          "areaOptimalDRange": "Maybe",
+          "highlight": 99,
+          "shadow": -99,
+          "color": 50,
+          "sharpness": 50,
+          "clarity": -50,
+          "highISONR": 50,
+          "monochromaticWC": 100,
+          "monochromaticMG": -100,
+          "colorChromeEffect": "Mega",
+          "colorChromeFXBlue": "Mega",
+          "grainRoughness": "Mega",
+          "grainSize": "Gigantic",
+          "smoothSkin": "Mega"
+        }
+        """
+        let decoded = try JSONDecoder().decode(RecipeParameters.self, from: Data(json.utf8))
+        let defaults = RecipeParameters()
+
+        XCTAssertEqual(decoded.whiteBalance, defaults.whiteBalance)
+        XCTAssertEqual(decoded.dynamicRange, defaults.dynamicRange)
+        XCTAssertEqual(decoded.dRangePriority, defaults.dRangePriority)
+        XCTAssertEqual(decoded.areaOptimalDRange, defaults.areaOptimalDRange)
+        XCTAssertEqual(decoded.colorChromeEffect, defaults.colorChromeEffect)
+        XCTAssertEqual(decoded.colorChromeFXBlue, defaults.colorChromeFXBlue)
+        XCTAssertEqual(decoded.grainRoughness, defaults.grainRoughness)
+        XCTAssertEqual(decoded.grainSize, defaults.grainSize)
+        XCTAssertEqual(decoded.smoothSkin, defaults.smoothSkin)
+
+        // Numeric values are clamped to their spec ranges.
+        XCTAssertEqual(decoded.wbShiftR, 9)
+        XCTAssertEqual(decoded.wbShiftB, -9)
+        XCTAssertEqual(decoded.highlight, 4)
+        XCTAssertEqual(decoded.shadow, -2)
+        XCTAssertEqual(decoded.color, 4)
+        XCTAssertEqual(decoded.sharpness, 4)
+        XCTAssertEqual(decoded.clarity, -5)
+        XCTAssertEqual(decoded.highISONR, 4)
+        XCTAssertEqual(decoded.monochromaticWC, 9)
+        XCTAssertEqual(decoded.monochromaticMG, -9)
+    }
+
+    func testDecoderFallsBackForMissingAndUnknownRecipeFields() throws {
+        let json = """
+        {
+          "name": "Mystery",
+          "filmSimulation": "Unknown Film",
+          "parameters": {},
+          "createdAt": "2026-01-02T03:04:05Z",
+          "updatedAt": "2026-01-03T03:04:05Z"
+        }
+        """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let recipe = try decoder.decode(Recipe.self, from: Data(json.utf8))
+        XCTAssertEqual(recipe.name, "Mystery")
+        XCTAssertEqual(recipe.filmSimulation, .classicChrome)
+        XCTAssertEqual(recipe.cameraModel, .xt4)
+        XCTAssertEqual(recipe.parameters, RecipeParameters())
+        XCTAssertNotNil(recipe.id)
+        XCTAssertLessThan(recipe.createdAt, recipe.updatedAt)
+    }
+
+    func testAppSettingsDecodingFallsBackForUnknownEnums() throws {
+        let json = """
+        {
+          "language": "klingon",
+          "showTooltips": false,
+          "saveOnLeaveEditor": true,
+          "defaultGeneration": 99,
+          "confirmOverwriteSlot": false,
+          "autoSelectProfileOnConnect": false,
+          "previewQuality": "Ultra",
+          "showGrainInPreview": false
+        }
+        """
+        let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
+        XCTAssertEqual(settings.language, .system)
+        XCTAssertEqual(settings.defaultGeneration, .gen4)
+        XCTAssertEqual(settings.previewQuality, .fast)
+        XCTAssertFalse(settings.showTooltips)
+        XCTAssertTrue(settings.saveOnLeaveEditor)
+        XCTAssertFalse(settings.confirmOverwriteSlot)
+        XCTAssertFalse(settings.autoSelectProfileOnConnect)
+        XCTAssertFalse(settings.showGrainInPreview)
+    }
+
+    // MARK: First launch seeds and envelope format
+
+    func testFirstLaunchSeedsDemoFilesWithSchemaVersionAndDemoFlag() throws {
+        let directory = makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = RecipeStore(directory: directory)
+
+        let recipes = store.loadRecipes()
+        XCTAssertEqual(recipes.map(\.name), [
+            "Coastal Walk", "Everyday Nostalgia", "Soft Monochrome", "Golden Hour", "Cinema Evening"
+        ])
+
+        let recipesEnvelope = try jsonObject(at: directory.appendingPathComponent("recipes.json"))
+        XCTAssertEqual(recipesEnvelope["schemaVersion"] as? Int, 1)
+        XCTAssertEqual(recipesEnvelope["demo"] as? Bool, true)
+        XCTAssertEqual((recipesEnvelope["recipes"] as? [Any])?.count, 5)
+        // Dates are encoded as ISO 8601 strings.
+        let firstRecipe = try XCTUnwrap((recipesEnvelope["recipes"] as? [[String: Any]])?.first)
+        let createdAt = try XCTUnwrap(firstRecipe["createdAt"] as? String)
+        XCTAssertNotNil(ISO8601DateFormatter().date(from: createdAt))
+
+        let slots = store.loadSlots()
+        XCTAssertEqual(slots.count, 7)
+        XCTAssertEqual(slots[0].recipe?.name, "Coastal Walk")
+        XCTAssertEqual(slots[1].recipe?.name, "Everyday Nostalgia")
+        XCTAssertEqual(slots[1].recipe?.filmSimulation, .nostalgicNeg)
+        XCTAssertEqual(slots[2].recipe?.filmSimulation, .acros)
+        XCTAssertTrue(slots[3...6].allSatisfy { $0.recipe == nil })
+
+        let slotsEnvelope = try jsonObject(at: directory.appendingPathComponent("slots.json"))
+        XCTAssertEqual(slotsEnvelope["schemaVersion"] as? Int, 1)
+        XCTAssertEqual(slotsEnvelope["demo"] as? Bool, true)
+
+        let profiles = store.loadProfiles()
+        XCTAssertEqual(profiles.map(\.name), ["X-T4 · Default", "X-T5 · Studio", "X-T3 · Travel"])
+        XCTAssertEqual(profiles.filter(\.isDefault).map(\.model), [.xt4])
+
+        let profilesEnvelope = try jsonObject(at: directory.appendingPathComponent("profiles.json"))
+        XCTAssertEqual(profilesEnvelope["schemaVersion"] as? Int, 1)
+        XCTAssertEqual(profilesEnvelope["demo"] as? Bool, true)
+
+        let library = store.loadLibrary()
+        XCTAssertEqual(library.count, 6)
+        XCTAssertEqual(library.first?.name, "Kodachrome Skies")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent("library.json").path))
+    }
+
+    func testSavingClearsDemoFlagAndPersistsAcrossReload() throws {
+        let directory = makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = RecipeStore(directory: directory)
+        var recipes = store.loadRecipes()
+        recipes[0].name = "Renamed Walk"
+        store.saveRecipesSync(recipes)
+
+        let envelope = try jsonObject(at: directory.appendingPathComponent("recipes.json"))
+        XCTAssertEqual(envelope["schemaVersion"] as? Int, 1)
+        XCTAssertEqual(envelope["demo"] as? Bool, false)
+
+        let reloaded = RecipeStore(directory: directory).loadRecipes()
+        XCTAssertEqual(reloaded.first?.name, "Renamed Walk")
+
+        let settingsStore = SettingsStore(store: store)
+        var settings = settingsStore.load()
+        settings.language = .vietnamese
+        settings.showGrainInPreview = false
+        settingsStore.saveSync(settings)
+        let reloadedSettings = SettingsStore(store: RecipeStore(directory: directory)).load()
+        XCTAssertEqual(reloadedSettings.language, .vietnamese)
+        XCTAssertFalse(reloadedSettings.showGrainInPreview)
+    }
+
+    // MARK: Corrupt files
+
+    func testCorruptFileIsMovedAsideAndDefaultsAreRestored() throws {
+        let directory = makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let recipesURL = directory.appendingPathComponent("recipes.json")
+        try Data("{ this is not valid json".utf8).write(to: recipesURL)
+
+        let store = RecipeStore(directory: directory)
+        let recipes = store.loadRecipes()
+        XCTAssertEqual(recipes.count, SeedData.recipes().count)
+        XCTAssertEqual(recipes.first?.name, "Coastal Walk")
+
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        let corrupt = files.filter { $0.hasPrefix("recipes.corrupt-") && $0.hasSuffix(".json") }
+        XCTAssertEqual(corrupt.count, 1, "Expected the malformed file to be moved aside, got \(files)")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent(corrupt[0]).path + ".tmp"))
+
+        // A fresh, valid demo file is written in its place.
+        let envelope = try jsonObject(at: recipesURL)
+        XCTAssertEqual(envelope["schemaVersion"] as? Int, 1)
+        XCTAssertEqual(envelope["demo"] as? Bool, true)
+        XCTAssertEqual((envelope["recipes"] as? [Any])?.count, 5)
+    }
+
+    func testFileWithMissingPayloadIsTreatedAsCorrupt() throws {
+        let directory = makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let profilesURL = directory.appendingPathComponent("profiles.json")
+        try Data("{\"schemaVersion\": 1, \"demo\": false, \"wrongKey\": []}".utf8).write(to: profilesURL)
+
+        let store = RecipeStore(directory: directory)
+        let profiles = store.loadProfiles()
+        XCTAssertEqual(profiles.count, 3)
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        XCTAssertEqual(files.filter { $0.hasPrefix("profiles.corrupt-") }.count, 1)
+    }
+
+    func testLenientEnumValuesInsideValidFileDoNotMoveFileAside() throws {
+        let directory = makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let recipesURL = directory.appendingPathComponent("recipes.json")
+        let json = """
+        {
+          "schemaVersion": 1,
+          "demo": false,
+          "recipes": [
+            {
+              "id": "A1000000-0000-4000-8000-0000000000FF",
+              "name": "Future Recipe",
+              "filmSimulation": "Film From The Future",
+              "parameters": { "whiteBalance": "Future Light", "highlight": 50 },
+              "createdAt": "2026-01-02T03:04:05Z",
+              "updatedAt": "2026-01-02T03:04:05Z",
+              "cameraModel": "xt4"
+            }
+          ]
+        }
+        """
+        try Data(json.utf8).write(to: recipesURL)
+
+        let store = RecipeStore(directory: directory)
+        let recipes = store.loadRecipes()
+        XCTAssertEqual(recipes.count, 1)
+        XCTAssertEqual(recipes.first?.filmSimulation, .classicChrome)
+        XCTAssertEqual(recipes.first?.parameters.whiteBalance, .daylight)
+        XCTAssertEqual(recipes.first?.parameters.highlight, 4)
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        XCTAssertFalse(files.contains { $0.contains(".corrupt-") })
+    }
+
+    func testCorruptSettingsFallBackToDefault() throws {
+        let directory = makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let settingsURL = directory.appendingPathComponent("settings.json")
+        try Data("not json".utf8).write(to: settingsURL)
+
+        let store = RecipeStore(directory: directory)
+        let settings = store.loadSettings()
+        XCTAssertEqual(settings, AppSettings.default)
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        XCTAssertEqual(files.filter { $0.hasPrefix("settings.corrupt-") }.count, 1)
+    }
+}

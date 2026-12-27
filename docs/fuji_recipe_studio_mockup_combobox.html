@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fuji Recipe Studio — UI Mockup (Single-screen)</title>
+<style>
+:root{
+  --bg:#f3f4f6;--panel:#fff;--line:#e5e7eb;
+  --text:#20242b;--muted:#7b8492;--accent:#c65b3e;--accent-soft:#f9ece7;
+  --green:#25845d;--shadow:0 8px 28px rgba(27,35,45,.06);
+  --radius:14px;
+  --side-w:238px;
+  --top-h:68px;
+  --pad:min(220px,22vh);
+  --gap:18px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--bg);color:var(--text);font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,input,select{font:inherit}
+button{cursor:pointer}
+
+/* ---------- Shell: fixed sidebar and topbar, no page scroll ---------- */
+.app{height:100vh;height:100dvh;display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);overflow:hidden}
+.sidebar{background:#202329;color:#e8eaf0;padding:22px 15px;display:flex;flex-direction:column;gap:24px;min-height:0;overflow:hidden}
+.brand{display:flex;align-items:center;gap:11px;padding:0 9px}
+.brand-mark{width:34px;height:34px;border-radius:10px;background:var(--accent);display:grid;place-items:center;color:white;font-weight:800;font-size:17px;flex:0 0 auto}
+.brand-name{font-weight:700;letter-spacing:.2px}.brand-sub{font-size:11px;color:#9da4b0}
+.nav-label{font-size:10px;letter-spacing:1.3px;color:#858d9a;padding:0 11px;margin:4px 0 8px}
+.nav{display:grid;gap:5px}
+.nav-item{border:0;background:transparent;color:#b9c0cb;padding:10px 12px;border-radius:9px;text-align:left;display:flex;align-items:center;gap:11px}
+.nav-item .ico{width:18px;text-align:center;font-size:16px}
+.nav-item.active{background:#343941;color:#fff}.nav-item.active .ico{color:#f08a6d}
+.concept-note{margin-top:auto;font-size:10px;line-height:1.5;color:#6f7786;padding:0 9px}
+
+.main{min-width:0;min-height:0;display:grid;grid-template-rows:var(--top-h) minmax(0,1fr);overflow:hidden}
+.topbar{height:var(--top-h);background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 30px}
+.recipe-title{display:flex;align-items:baseline;gap:12px;min-width:0}
+.recipe-title b{font-size:15px;letter-spacing:-.2px;white-space:nowrap}
+.unsaved{font-size:12px;color:var(--accent);white-space:nowrap}
+.top-actions{display:flex;align-items:center;gap:10px}
+.status{border:1px solid #cde9dc;background:#f0faf5;color:var(--green);border-radius:20px;padding:7px 11px;font-size:12px;white-space:nowrap}
+.btn{border:1px solid var(--line);background:white;border-radius:8px;padding:8px 12px;color:#3b414a;font-size:12px;font-weight:600;white-space:nowrap}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:white}
+.btn.dark{background:#272c33;border-color:#272c33;color:white}
+.dot{width:7px;height:7px;border-radius:50%;background:#40bd83;display:inline-block;margin-right:6px}
+
+.content{min-height:0;min-width:0;display:grid;grid-template-rows:minmax(0,1fr);padding:22px 30px 24px;overflow:hidden}
+
+/* ---------- Workspace: left stack (preview over white balance) | editor ---------- */
+.workspace{min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:var(--gap)}
+.left-stack{min-height:0;min-width:0;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:var(--gap)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+.panel-head{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:17px 19px;border-bottom:1px solid var(--line)}
+.panel-title{font-size:13px;font-weight:700}.panel-hint{font-size:11px;color:var(--muted);margin-top:2px}
+
+/* Preview (top half of the left stack) */
+.preview-wrap{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:14px 16px 12px}
+.preview-image{flex:1 1 auto;min-height:100px;border-radius:10px;overflow:hidden;position:relative;background:
+ linear-gradient(180deg,rgba(15,24,30,.02),rgba(15,24,30,.28)),
+ url("https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=1400&q=85") center 48%/cover}
+.preview-tag{position:absolute;top:12px;left:12px;background:rgba(20,25,30,.72);color:white;border:1px solid rgba(255,255,255,.2);padding:6px 9px;border-radius:6px;font-size:10px;backdrop-filter:blur(8px)}
+.preview-meta{position:absolute;bottom:12px;left:14px;color:white;text-shadow:0 1px 5px #222}
+.preview-meta strong{display:block;font-size:17px}.preview-meta span{font-size:11px;opacity:.85}
+.preview-controls{flex:0 0 auto;display:flex;justify-content:space-between;align-items:center;padding:10px 2px 0}
+.thumb-row{display:flex;gap:8px}.thumb{width:42px;height:30px;border-radius:6px;background:#d8d9d5;border:2px solid transparent;cursor:pointer}
+.thumb:nth-child(1){background:linear-gradient(135deg,#87998a,#d7b89a)}.thumb:nth-child(2){background:linear-gradient(135deg,#596f80,#d4c3a3)}.thumb:nth-child(3){background:linear-gradient(135deg,#b5a18c,#555c52)}.thumb.selected{border-color:var(--accent)}
+
+/* White balance (bottom half of the left stack) */
+.wb-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px;padding:14px 18px 16px;overflow:hidden}
+.field-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.field-name{font-size:12px;font-weight:600}
+.field-value{font-size:11px;color:#606976;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tip{cursor:help;border-bottom:1px dotted #c3c9d2}
+select{width:100%;border:1px solid var(--line);background:#fbfcfd;border-radius:7px;padding:9px 10px;color:#303640;font-size:12px;outline:none}
+.wb-row{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}
+.wb-pad{width:var(--pad);aspect-ratio:1;position:relative;overflow:hidden;border:1px solid #d9dde3;border-radius:5px;background:#171b21;cursor:crosshair;touch-action:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.04);flex:0 0 auto}
+.wb-grid{position:absolute;inset:5%;opacity:.95}
+.wb-dot{position:absolute;width:3px;height:3px;background:#fff;transform:translate(-50%,-50%)}
+.wb-pad:before{content:"";position:absolute;inset:0;background:
+ radial-gradient(ellipse at 0% 0%,rgba(27,205,178,.48),transparent 52%),
+ radial-gradient(ellipse at 100% 0%,rgba(220,75,174,.48),transparent 52%),
+ radial-gradient(ellipse at 0% 100%,rgba(89,185,76,.46),transparent 52%),
+ radial-gradient(ellipse at 100% 100%,rgba(255,153,38,.52),transparent 52%);
+ pointer-events:none}
+.wb-axis{position:absolute;background:rgba(255,255,255,.95);box-shadow:0 0 3px rgba(0,0,0,.5);pointer-events:none}
+.wb-axis-x{height:2px;left:0;right:0;top:50%}.wb-axis-y{width:2px;top:0;bottom:0;left:50%}
+.wb-center{position:absolute;width:8px;height:8px;border:1px solid white;border-radius:0;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
+.wb-marker{position:absolute;width:17px;height:17px;border:3px solid white;box-shadow:0 0 0 2px rgba(0,0,0,.72),0 1px 5px #000;border-radius:0;left:58.3%;top:61.1%;transform:translate(-50%,-50%);pointer-events:none}
+.wb-label{position:absolute;color:white;font-size:9px;font-weight:800;text-shadow:0 1px 3px #000;pointer-events:none}
+.wb-label-top{top:5px;left:50%;transform:translateX(-50%)}.wb-label-bottom{bottom:5px;left:50%;transform:translateX(-50%)}
+.wb-label-left{left:6px;top:50%;transform:translateY(-50%)}.wb-label-right{right:6px;top:50%;transform:translateY(-50%)}
+.wb-side{min-width:0;display:grid;gap:6px;font-size:10px;line-height:1.4;color:#929aa5}
+.wb-side b{color:#606976;font-weight:600}
+
+/* Editor (right column) */
+.editor{overflow:hidden}
+.editor-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px;padding:15px 18px 18px;overflow:hidden}
+.slider-col{display:flex;flex-direction:column;min-width:0}
+.pill-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:20px;border-top:1px solid var(--line);padding-top:10px}
+.col{min-width:0;display:flex;flex-direction:column}
+.group{padding:10px 0;border-bottom:1px solid #f0f1f3}
+.group:last-child{border-bottom:0}
+.field-top{margin-bottom:8px}
+.range{width:100%;accent-color:var(--accent);height:4px;cursor:pointer;margin:6px 0 0}
+.pill-group{display:flex;gap:5px;flex-wrap:wrap}
+.pill{border:1px solid var(--line);background:#fff;color:#737c88;border-radius:6px;padding:6px 9px;font-size:10px}
+.pill.active{background:var(--accent-soft);border-color:#e8b5a5;color:#a94b32;font-weight:700}
+.two-up{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:14px}
+.sub-field .field-top{margin-bottom:0}
+
+/* Camera model support */
+.model-select{width:auto;padding:6px 26px 6px 10px;font-size:11px;font-weight:600;border-radius:7px}
+.group.unsupported{opacity:.38}
+.group.unsupported .field-top::after{content:"Không hỗ trợ";font-size:9px;letter-spacing:.3px;color:#8b939e;border:1px solid #d9dde3;border-radius:4px;padding:1px 5px;margin-left:auto;white-space:nowrap}
+.group.unsupported .field-top .field-value{display:none}
+.group.unsupported input,.group.unsupported button,.group.unsupported select{pointer-events:none}
+.editor-head-right{display:flex;align-items:center;gap:8px}
+.pill-grid .group{min-width:0}
+
+/* Explanation bubble shown on label hover or focus */
+#tip{position:fixed;z-index:50;max-width:280px;background:#20242b;color:#fff;font-size:11px;line-height:1.5;padding:8px 11px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);pointer-events:none;opacity:0;transform:translateY(-2px);transition:opacity .12s,transform .12s}
+#tip.show{opacity:1;transform:none}
+
+/* ---------- Responsive scaling ---------- */
+@media (max-width:1280px){
+  .workspace{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}
+  .pill-grid{column-gap:14px}
+  .group .pill{padding:5px 7px}
+  .content{padding:18px 22px}
+}
+@media (max-width:1100px){
+  :root{--side-w:64px}
+  .brand-name,.brand-sub,.nav-label,.nav-item span:not(.ico),.concept-note{display:none}
+  .sidebar{padding:22px 8px}
+  .brand{padding:0 6px}
+  .nav-item{justify-content:center;padding:12px 4px}
+  .top-actions .status{display:none}
+}
+@media (max-height:960px){
+  :root{--top-h:60px;--gap:14px}
+  .content{padding:16px 22px 18px}
+  .group{padding:7px 0}
+  .field-top{margin-bottom:6px}
+  .editor-body{padding:10px 16px 12px}
+  .panel-head{padding:12px 16px}
+  .pill{padding:5px 8px}
+  .wb-body{padding:10px 14px 12px;gap:8px}
+}
+@media (max-height:820px){
+  .group{padding:4px 0}
+  .field-top{margin-bottom:3px}
+  .range{margin-top:2px}
+  .editor-body{gap:6px;padding:8px 14px 10px}
+  .pill-grid{padding-top:6px}
+  .pill{padding:4px 7px}
+}
+.combo{width:100%}
+
+
+/* ---------- Camera Transfer view ---------- */
+.xfer-workspace{min-height:0;display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:var(--gap)}
+.slot-list{flex:1 1 auto;min-height:0;display:grid;grid-auto-rows:minmax(0,1fr);gap:8px;padding:14px 16px 16px}
+.slot{display:flex;align-items:center;gap:12px;width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;text-align:left;min-width:0}
+.slot.selected{border-color:#d88770;background:#fffaf8;box-shadow:0 0 0 2px #f8e5de}
+.slot.empty{border-style:dashed;color:#9aa1ab;background:#fbfcfd}
+.slot-id{font-weight:800;color:var(--accent);width:30px;flex:0 0 auto}
+.slot.empty .slot-id{color:#b5bcc6}
+.slot-body{min-width:0;flex:1}
+.slot-name{font-size:12px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot-meta{font-size:10px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xfer-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:14px 18px 0;overflow:hidden}
+.xfer-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:26px;align-content:start;min-height:0;overflow:hidden}
+.xfer-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #f0f1f3;font-size:12px}
+.xfer-row b{font-weight:600;color:#3b414a}
+.xfer-row span{color:#606976;text-align:right;font-variant-numeric:tabular-nums}
+.xfer-skip{font-size:11px;color:#8b939e;margin-top:10px;line-height:1.5}
+.xfer-foot{flex:0 0 auto;margin-top:auto;padding:12px 18px;border-top:1px solid var(--line);background:#fafbfc;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.xfer-status{font-size:11px;color:var(--green);min-height:16px}
+.xfer-note{font-size:10px;color:#a0a6af}
+.xfer-target{display:flex;align-items:center;gap:10px}
+.xfer-target select{width:auto;padding:7px 28px 7px 10px}
+@media (max-width:1280px){.xfer-workspace{grid-template-columns:minmax(0,260px) minmax(0,1fr)}}
+[hidden]{display:none !important}
+.slot-name,.slot-meta{display:block}
+.slot-body{display:flex;flex-direction:column;justify-content:center}
+
+/* ---------- Other screens ---------- */
+.page{flex:1 1 auto;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.toolbar{flex:0 0 auto;display:flex;gap:10px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.toolbar .spacer{flex:1}
+.input{border:1px solid var(--line);background:#fbfcfd;border-radius:7px;padding:8px 10px;font-size:12px;outline:none;min-width:200px;color:#303640}
+.input-sm{width:auto;min-width:0;padding:7px 26px 7px 10px}
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th{text-align:left;color:#89919c;font-size:10px;letter-spacing:1px;text-transform:uppercase;padding:10px 18px;border-bottom:1px solid var(--line);font-weight:750}
+.tbl td{padding:11px 18px;border-bottom:1px solid #f0f1f3;color:#303640}
+.tbl td.muted{color:var(--muted)}
+.tbl .acts{display:flex;gap:6px;justify-content:flex-end}
+.tbl .acts .btn{padding:5px 9px;font-size:11px}
+.scroll-area{flex:1 1 auto;min-height:0;overflow:hidden}
+.cards{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;padding:16px 18px;align-content:start;overflow:hidden}
+.rcard{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:#fff;display:flex;flex-direction:column;gap:8px;min-width:0}
+.rcard .rname{font-size:14px;font-weight:700}
+.rcard .rmeta{font-size:11px;color:var(--muted)}
+.rcard .rfoot{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tag{display:inline-block;font-size:10px;border:1px solid var(--line);border-radius:5px;padding:2px 6px;color:#606976;margin:0 4px 4px 0;white-space:nowrap}
+.split{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:var(--gap)}
+.plist{display:grid;gap:8px;padding:14px;align-content:start;overflow:hidden}
+.pitem{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff;text-align:left;width:100%}
+.pitem.selected{border-color:#d88770;background:#fffaf8;box-shadow:0 0 0 2px #f8e5de}
+.pitem .pname{font-size:12px;font-weight:650}.pitem .pmeta{font-size:10px;color:var(--muted);margin-top:2px}
+.badge{font-size:9px;letter-spacing:.5px;color:var(--green);border:1px solid #cde9dc;background:#f0faf5;border-radius:5px;padding:2px 6px;white-space:nowrap}
+.pbody{padding:18px 20px;display:grid;gap:14px;align-content:start;overflow:hidden}
+.field-row{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;align-items:center;font-size:12px}
+.field-row .lbl{color:#606976;font-weight:600}
+.feat-cols{display:grid;grid-template-columns:1fr 1fr;gap:18px;font-size:12px}
+.feat-cols h4{margin:0 0 8px;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:#89919c}
+.feat-cols li{margin:0 0 5px;color:#303640;list-style:none;padding-left:14px;position:relative}
+.feat-cols li::before{content:"";position:absolute;left:0;top:7px;width:6px;height:6px;border-radius:50%;background:var(--green)}
+.feat-cols.no li::before{background:#c3c9d2}
+.feat-cols.no li{color:#8b939e}
+.settings-page{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:var(--gap)}
+.set-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid #f0f1f3;font-size:12px}
+.set-row:last-child{border-bottom:0}
+.set-row .sub{font-size:10px;color:var(--muted);margin-top:2px}
+.set-row select{width:auto;padding:6px 26px 6px 10px}
+.sw{position:relative;width:36px;height:20px;appearance:none;-webkit-appearance:none;background:#d9dde3;border-radius:20px;cursor:pointer;outline:none;transition:background .15s;flex:0 0 auto;margin:0}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw:checked{background:var(--accent)}
+.sw:checked::after{left:18px}
+.panel-body{flex:1 1 auto;min-height:0;overflow:hidden}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-mark">F</div><div><div class="brand-name">FUJI RECIPE</div><div class="brand-sub">STUDIO · CONCEPT UI</div></div></div>
+    <div>
+      <div class="nav-label">WORKSPACE</div>
+      <nav class="nav">
+        <button class="nav-item active" data-view="editor"><span class="ico">◈</span><span>Recipe Editor</span></button>
+        <button class="nav-item" data-view="recipes"><span class="ico">▤</span><span>My Recipes</span></button>
+        <button class="nav-item" data-view="transfer"><span class="ico">⇄</span><span>Camera Transfer</span></button>
+        <button class="nav-item" data-view="library"><span class="ico">▦</span><span>Recipe Library</span></button>
+      </nav>
+    </div>
+    <div>
+      <div class="nav-label">PREFERENCES</div>
+      <nav class="nav">
+        <button class="nav-item" data-view="profiles"><span class="ico">⌘</span><span>Camera Profiles</span></button>
+        <button class="nav-item" data-view="settings"><span class="ico">⚙</span><span>Settings</span></button>
+      </nav>
+    </div>
+    <div class="concept-note">FUJI RECIPE STUDIO · UI CONCEPT ONLY · No camera communication is implemented</div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="recipe-title"><b id="view-title">Coastal Walk</b><span class="unsaved">● Unsaved changes</span></div>
+      <div class="top-actions">
+        <span class="status"><i class="dot"></i><span id="status-model">X-T4</span> Connected</span>
+        <button class="btn">Import</button>
+        <button class="btn">↶ Reset</button>
+        <button class="btn dark" id="send-to-camera">⇧ Send to camera</button>
+        <button class="btn primary">Save recipe</button>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="workspace" id="view-editor" data-screen="editor">
+        <div class="left-stack">
+          <section class="panel">
+            <div class="panel-head"><div><div class="panel-title">Image preview</div><div class="panel-hint">Preview is illustrative · rendering may differ from camera JPEG</div></div><button class="btn">Change photo ⌄</button></div>
+            <div class="preview-wrap">
+              <div class="preview-image"><div class="preview-tag">LIVE RECIPE PREVIEW</div><div class="preview-meta"><strong>Classic Chrome — Coastal Walk</strong><span>Soft contrast · Muted greens · Warm highlights</span></div></div>
+              <div class="preview-controls"><div class="thumb-row"><div class="thumb selected"></div><div class="thumb"></div><div class="thumb"></div></div><span style="font-size:10px;color:#8b939e">Sample image 01 / 03</span></div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head"><div><div class="panel-title tip" tabindex="0" data-tip="Tinh chỉnh độ ấm/lạnh theo hai trục. Tăng R: ấm, hồng hơn. Tăng B: lạnh, xanh hơn.">WB Shift (R / B)</div><div class="panel-hint">Chỉnh độ ấm/lạnh của ảnh</div></div><span class="field-value wb-readout">R: +3　B: −4</span></div>
+            <div class="wb-body">
+              <div class="field-top"><span class="field-name tip" tabindex="0" data-tip="Chỉnh độ ấm/lạnh của ảnh. Chọn nguồn sáng gần đúng với hiện trường hoặc để Auto.">White Balance</span><span class="field-value">Daylight</span></div>
+              <select id="wb-select"><option>Daylight</option><option>Auto</option><option data-min="3">Auto Ambiance Priority</option><option data-min="3">Auto White Priority</option><option>Shade</option><option>Fluorescent 1</option><option>Fluorescent 2</option><option>Fluorescent 3</option><option>Incandescent</option><option>Underwater</option></select>
+              <div class="wb-row">
+                <div class="wb-pad" role="application" aria-label="White balance shift control" tabindex="0">
+                  <div class="wb-grid"></div>
+                  <div class="wb-axis wb-axis-x"></div><div class="wb-axis wb-axis-y"></div>
+                  <div class="wb-center"></div>
+                  <div class="wb-marker"></div>
+                  <span class="wb-label wb-label-top">B</span><span class="wb-label wb-label-bottom">Y</span>
+                  <span class="wb-label wb-label-left">C</span><span class="wb-label wb-label-right">R</span>
+                </div>
+                <div class="wb-side">
+                  <span>Tăng R: ấm, hồng hơn · Tăng B: lạnh, xanh hơn</span>
+                  <span><b>Trục dọc</b> Blue ↔ Yellow</span>
+                  <span><b>Trục ngang</b> Cyan ↔ Red</span>
+                  <span>Kéo marker hoặc dùng phím mũi tên</span>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section class="panel editor">
+          <div class="panel-head"><div><div class="panel-title">Recipe settings</div><div class="panel-hint">Chọn dòng máy để hiển thị đúng các thông số hỗ trợ</div></div>
+            <div class="editor-head-right">
+              <select id="model-select" class="model-select" aria-label="Dòng máy">
+                <optgroup label="Gen 4 (X-Trans V)"><option value="3">X-T5 / X-H2 / X-H2S / X-T30 III / X100VI</option></optgroup>
+                <optgroup label="Gen 5 (X-Trans IV+)"><option value="2" selected>X-T4 / X-Pro3 / X-E4 / X-T30 II / X-S10 / X100V</option></optgroup>
+                <optgroup label="Gen 3 (X-Trans III/IV)"><option value="1">X-T3 / X-T30 / X-Pro2</option></optgroup>
+                <optgroup label="Gen 6 (X-Trans VI)"><option value="4">X-T6</option></optgroup>
+              </select>
+              <button class="btn">•••</button>
+            </div></div>
+          <div class="editor-body">
+            <div class="slider-col">
+              <div class="group" id="hs-group">
+                <div class="field-top"><span class="field-name tip" id="hs-label" tabindex="0" data-tip="Highlight: hạ để bớt cháy bầu trời và da. Shadow: tăng hoặc giảm độ sâu vùng tối. Bước chỉnh 1/2 stop.">Highlight &amp; Shadow</span></div>
+                <div class="two-up">
+                  <div class="sub-field"><div class="field-top"><span class="field-name">Highlight</span><span class="field-value">-1</span></div><input class="range" type="range" min="-2" max="4" step="0.5" value="1"></div>
+                  <div class="sub-field"><div class="field-top"><span class="field-name">Shadow</span><span class="field-value">-2</span></div><input class="range" type="range" min="-2" max="4" step="0.5" value="0"></div>
+                </div>
+              </div>
+              <div class="group">
+                <div class="field-top"><span class="field-name tip" tabindex="0" data-tip="Tăng hoặc giảm độ đậm của màu tổng thể.">Color</span><span class="field-value">+2</span></div>
+                <input class="range" type="range" min="-4" max="4" value="2">
+              </div>
+              <div class="group">
+                <div class="field-top"><span class="field-name tip" tabindex="0" data-tip="Độ nét của ảnh.">Sharpness</span><span class="field-value">-1</span></div>
+                <input class="range" type="range" min="-4" max="4" value="-1">
+              </div>
+              <div class="group" id="clarity-group" data-min="2">
+                <div class="field-top"><span class="field-name tip" tabindex="0" data-tip="Độ tách khối (local contrast) của ảnh. Ảnh chân dung nên tránh đẩy quá gắt.">Clarity</span><span class="field-value">-2</span></div>
+                <input class="range" type="range" min="-5" max="5" value="-2">
+              </div>
+              <div class="group">
+                <div class="field-top"><span class="field-name tip" tabindex="0" data-tip="Khử nhiễu ở ISO cao. Giảm nhiễu quá mạnh có thể làm mất chi tiết.">High ISO NR</span><span class="field-value">-4</span></div>
+                <input class="range" type="range" min="-4" max="4" value="-4">
+              </div>
+              <div class="group" id="mono-group" hidden>
+                <div class="field-top"><span class="field-name tip" tabindex="0" data-tip="Chỉ dùng cho ACROS và MONOCHROME. WC: lạnh (xanh) ↔ ấm (vàng). MG: xanh lá ↔ hồng tím.">Monochromatic Color</span></div>
+                <div class="two-up">
+                  <div class="sub-field"><div class="field-top"><span class="field-name">WC (Warm–Cool)</span><span class="field-value">0</span></div><input class="range" type="range" min="-9" max="9" value="0"></div>
+                  <div class="sub-field"><div class="field-top"><span class="field-name">MG (Green–Magenta)</span><span class="field-value">0</span></div><input class="range" type="range" min="-9" max="9" value="0"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="pill-grid">
+              <div class="group">
+                <div class="field-top"><span class="field-name tip" id="film-label" tabindex="0" data-tip="Quyết định chất màu tổng thể.">Film Simulation</span></div>
+                <select id="film-select">
+                  <option data-min="1">Classic Chrome</option>
+                  <option data-min="1">PROVIA / Standard</option>
+                  <option data-min="1">Velvia / Vivid</option>
+                  <option data-min="1">ASTIA / Soft</option>
+                  <option data-min="1">PRO Neg. Hi</option>
+                  <option data-min="1">PRO Neg. Std</option>
+                  <option data-min="1">Classic Neg.</option>
+                  <option data-min="3">Nostalgic Neg.</option>
+                  <option data-min="3">REALA ACE</option>
+                  <option data-min="2">ETERNA / Cinema</option>
+                  <option data-min="2">ETERNA Bleach Bypass</option>
+                  <option data-min="1">ACROS</option>
+                  <option data-min="1">MONOCHROME</option>
+                </select>
+              </div>
+              <div class="group">
+                <div class="field-top"><span class="field-name tip" tabindex="0" data-tip="Giữ chi tiết vùng sáng và vùng tối. DR200 và DR400 cần ISO cao hơn ISO gốc ít nhất một đến hai stop.">Dynamic Range</span><span class="field-value">DR400</span></div>
+                <select class="combo"><option>Auto</option><option>DR100</option><option>DR200</option><option selected>DR400</option></select>
+              </div>
+              <div class="group" data-max="3">
+                <div class="field-top"><span class="field-name tip" tabindex="0" data-tip="Ưu tiên dải tương phản trong ảnh có vùng sáng và tối lớn. Auto để máy tự chọn Weak hoặc Strong.">D-Range Priority</span><span class="field-value">Off</span></div>
+                <select class="combo"><option selected>Off</option><option>Auto</option><option>Weak</option><option>Strong</option></select>
+              </div>
+              <div class="group" data-min="4">
+                <div class="field-top"><span class="field-name tip" tabindex="0" data-tip="Thay thế D-Range Priority trên X-T6. Tối ưu vùng sáng và tối theo từng vùng của ảnh.">Area Optimal D Range</span><span class="field-value">On</span></div>
+                <select class="combo"><option selected>On</option><option>Off</option></select>
+              </div>
+              <div class="group">
+                <div class="field-top"><span class="field-name tip" tabindex="0" data-tip="Làm sâu màu ở vùng bão hòa cao.">Color Chrome Effect</span><span class="field-value">Strong</span></div>
+                <select class="combo"><option>Off</option><option>Weak</option><option selected>Strong</option></select>
+              </div>
+              <div class="group" data-min="2">
+                <div class="field-top"><span class="field-name tip" tabindex="0" data-tip="Làm sâu màu xanh, chủ yếu ở bầu trời. Tùy đời máy có hỗ trợ hay không.">Color Chrome FX Blue</span><span class="field-value">Weak</span></div>
+                <select class="combo"><option>Off</option><option selected>Weak</option><option>Strong</option></select>
+              </div>
+              <div class="group">
+                <div class="field-top"><span class="field-name tip" tabindex="0" data-tip="Mức độ hạt (roughness) của hiệu ứng hạt phim analog. Tắt để ảnh sạch và mịn.">Grain Effect</span><span class="field-value">Weak</span></div>
+                <select class="combo"><option>Off</option><option selected>Weak</option><option>Strong</option></select>
+              </div>
+              <div class="group" data-min="2">
+                <div class="field-top"><span class="field-name tip" tabindex="0" data-tip="Kích thước hạt khi bật Grain Effect.">Grain Size</span><span class="field-value">Small</span></div>
+                <select class="combo"><option selected>Small</option><option>Large</option></select>
+              </div>
+              <div class="group" data-min="3">
+                <div class="field-top"><span class="field-name tip" tabindex="0" data-tip="Làm mịn da khi chụp chân dung. Nên để Off hoặc Weak để giữ chi tiết da tự nhiên.">Smooth Skin Effect</span><span class="field-value">Off</span></div>
+                <select class="combo"><option selected>Off</option><option>Weak</option><option>Strong</option></select>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="xfer-workspace" id="view-transfer" data-screen="transfer" hidden>
+        <section class="panel">
+          <div class="panel-head"><div><div class="panel-title">Custom slots</div><div class="panel-hint">C1 – C7 trên máy</div></div><span class="status" style="font-size:11px"><span id="slot-count">3</span> / 7 used</span></div>
+          <div class="slot-list" id="slot-list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><div class="panel-title">Công thức sẽ ghi vào máy</div><div class="panel-hint" id="xfer-recipe-hint">Lấy từ Recipe Editor · chỉ gồm thông số dòng máy đang chọn hỗ trợ</div></div>
+            <div class="xfer-target"><span class="field-value">Ghi vào</span><select id="slot-select" aria-label="Chọn slot"></select></div></div>
+          <div class="xfer-body">
+            <div class="xfer-grid" id="xfer-detail"></div>
+            <div class="xfer-skip" id="xfer-skip"></div>
+          </div>
+          <div class="xfer-foot">
+            <div><div class="xfer-status" id="xfer-status"></div><div class="xfer-note">Concept UI · chưa truyền dữ liệu tới máy thật</div></div>
+            <button class="btn primary" id="xfer-send">Ghi vào C1</button>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel page" data-screen="recipes" hidden>
+        <div class="panel-head"><div><div class="panel-title">My Recipes</div><div class="panel-hint">Tất cả công thức của bạn</div></div><button class="btn primary" id="new-recipe">+ Công thức mới</button></div>
+        <div class="toolbar">
+          <input class="input" id="recipe-search" placeholder="Tìm công thức…" aria-label="Tìm công thức">
+          <select class="input input-sm" id="recipe-filter" aria-label="Lọc theo kiểu phim"></select>
+          <span class="spacer"></span>
+          <span class="field-value" id="recipe-count"></span>
+        </div>
+        <div class="scroll-area"><table class="tbl">
+          <thead><tr><th>Tên</th><th>Kiểu phim</th><th>Dòng máy</th><th>Cập nhật</th><th></th></tr></thead>
+          <tbody id="recipe-rows"></tbody>
+        </table></div>
+      </section>
+
+      <section class="panel page" data-screen="library" hidden>
+        <div class="panel-head"><div><div class="panel-title">Recipe Library</div><div class="panel-hint">Công thức mẫu để thêm vào bộ sưu tập của bạn</div></div></div>
+        <div class="toolbar">
+          <input class="input" id="lib-search" placeholder="Tìm trong thư viện…" aria-label="Tìm trong thư viện">
+          <select class="input input-sm" id="lib-filter" aria-label="Lọc theo kiểu phim"></select>
+        </div>
+        <div class="cards" id="lib-cards"></div>
+      </section>
+
+      <section class="panel page" data-screen="profiles" hidden>
+        <div class="panel-head"><div><div class="panel-title">Camera Profiles</div><div class="panel-hint">Mỗi profile gắn với một dòng máy và xác định thông số nào được hỗ trợ</div></div><button class="btn" id="new-profile">+ Profile mới</button></div>
+        <div class="panel-body split">
+          <div class="plist" id="profile-list"></div>
+          <div class="pbody" id="profile-detail"></div>
+        </div>
+      </section>
+
+      <div class="settings-page" data-screen="settings" hidden>
+        <section class="panel">
+          <div class="panel-head"><div><div class="panel-title">Chung</div><div class="panel-hint">Ngôn ngữ và hiển thị</div></div></div>
+          <div class="set-row"><span>Ngôn ngữ</span><select><option>Tiếng Việt</option><option>English</option></select></div>
+          <div class="set-row"><span>Hiện tooltip khi hover label</span><input type="checkbox" class="sw" checked></div>
+          <div class="set-row"><span>Tự lưu công thức khi rời khỏi editor</span><input type="checkbox" class="sw"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><div class="panel-title">Máy ảnh</div><div class="panel-hint">Hành vi khi kết nối và ghi công thức</div></div></div>
+          <div class="set-row"><div><span>Dòng máy mặc định</span><div class="sub">Dùng khi mở editor lần đầu</div></div><select><option>X-T4</option><option>X-T5</option><option>X-T3</option><option>X-T6</option></select></div>
+          <div class="set-row"><span>Hỏi trước khi ghi đè slot C1–C7</span><input type="checkbox" class="sw" id="set-confirm" checked></div>
+          <div class="set-row"><span>Tự chọn profile khi kết nối</span><input type="checkbox" class="sw" checked></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><div class="panel-title">Ảnh xem trước</div><div class="panel-hint">Ảnh chỉ mang tính minh họa</div></div></div>
+          <div class="set-row"><div><span>Chất lượng xem trước</span><div class="sub">Chính xác hơn sẽ chậm hơn</div></div><select><option>Nhanh</option><option>Chính xác</option></select></div>
+          <div class="set-row"><span>Hiển thị hạt phim trong preview</span><input type="checkbox" class="sw" checked></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><div class="panel-title">Giới thiệu</div><div class="panel-hint">Fuji Recipe Studio · bản concept</div></div></div>
+          <div class="set-row"><span>Phiên bản</span><span class="field-value">Mockup v3</span></div>
+          <div class="set-row"><span>Trạng thái kết nối máy</span><span class="field-value">Chưa có truyền dữ liệu thật</span></div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="tip" role="tooltip"></div>
+
+<script>
+(() => {
+  // Floating explanation bubble for labels (shown on hover or focus)
+  const tip = document.getElementById('tip');
+  const showTip = (el) => {
+    const text = el.dataset.tip;
+    if (!text) return;
+    tip.textContent = text;
+    const r = el.getBoundingClientRect();
+    tip.style.left = '0px'; tip.style.top = '0px';
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    const left = Math.min(r.left, window.innerWidth - tw - 12);
+    let top = r.bottom + 8;
+    if (top + th > window.innerHeight - 8) top = r.top - th - 8;
+    tip.style.left = Math.max(8, left) + 'px';
+    tip.style.top = Math.max(8, top) + 'px';
+    tip.classList.add('show');
+  };
+  const hideTip = () => tip.classList.remove('show');
+  document.querySelectorAll('.tip').forEach(el => {
+    el.addEventListener('mouseenter', () => showTip(el));
+    el.addEventListener('mouseleave', hideTip);
+    el.addEventListener('focus', () => showTip(el));
+    el.addEventListener('blur', hideTip);
+  });
+
+  // Film simulation: the label explains the currently selected look
+  const filmHints = {
+    'PROVIA / Standard': 'Màu tự nhiên, cân bằng, dùng làm nền chung.',
+    'Velvia / Vivid': 'Màu rực, bão hòa cao, tương phản mạnh.',
+    'ASTIA / Soft': 'Tông mềm, da dịu, chuyển sắc êm.',
+    'Classic Chrome': 'Trầm, điện ảnh, màu dịu và ít bão hòa.',
+    'Classic Neg.': 'Hoài niệm, tương phản cá tính, màu lệch.',
+    'Nostalgic Neg.': 'Ấm, hoài cổ, tông màu phim cũ.',
+    'REALA ACE': 'Màu trung tính, chi tiết sạch, tông thực tế.',
+    'ETERNA / Cinema': 'Phong cách điện ảnh, tông phẳng, chuyển sắc mượt.',
+    'ACROS': 'Đen trắng, hạt mịn đặc trưng.'
+  };
+  Object.assign(filmHints, {
+    'PRO Neg. Hi': 'Chân dung và cảnh sáng, tông da sáng, tương phản vừa.',
+    'PRO Neg. Std': 'Tông da mềm, màu trung tính, dễ dùng cho chân dung.',
+    'ETERNA Bleach Bypass': 'Bão hòa thấp, tương phản cao, tông lạnh kiểu phim tráng bleach bypass.',
+    'MONOCHROME': 'Đen trắng, có thể thêm sắc WC và MG.'
+  });
+  const monoFilms = ['ACROS', 'MONOCHROME'];
+  const sel = document.getElementById('film-select');
+  const filmLabel = document.getElementById('film-label');
+  const monoGroup = document.getElementById('mono-group');
+  const modelSel = document.getElementById('model-select');
+  const statusModel = document.getElementById('status-model');
+  const wbSel = document.getElementById('wb-select');
+  const modelNames = { 4: 'X-T6', 3: 'X-T5', 2: 'X-T4', 1: 'X-T3' };
+  let gen = Number(modelSel.value);
+
+  // Dim any group, or hide any option, whose data-min / data-max excludes the selected model.
+  const supported = (el) => {
+    const min = el.dataset.min !== undefined ? Number(el.dataset.min) : -Infinity;
+    const max = el.dataset.max !== undefined ? Number(el.dataset.max) : Infinity;
+    return gen >= min && gen <= max;
+  };
+  const syncFilm = () => {
+    filmLabel.dataset.tip = (filmHints[sel.value] || 'Quyết định chất màu tổng thể.');
+    monoGroup.hidden = !(monoFilms.includes(sel.value) && supported(monoGroup));
+  };
+  const applyModel = () => {
+    gen = Number(modelSel.value);
+    statusModel.textContent = modelNames[gen];
+    const hsLabel = document.getElementById('hs-label');
+    hsLabel.dataset.tip = gen <= 2
+      ? 'Highlight: hạ để bớt cháy bầu trời và da. Shadow: tăng hoặc giảm độ sâu vùng tối. Trên dòng máy này gọi là H Tone / S Tone, bước chỉnh 1/2 stop.'
+      : 'Highlight: hạ để bớt cháy bầu trời và da. Shadow: tăng hoặc giảm độ sâu vùng tối. Trên dòng máy này gọi là Tone Curve (H / S).';
+    document.querySelectorAll('.editor-body .group').forEach(g => {
+      if (g.id === 'mono-group') return;
+      g.classList.toggle('unsupported', !supported(g));
+    });
+    document.querySelectorAll('option[data-min]').forEach(o => { o.hidden = !supported(o); });
+    if (sel.selectedOptions[0] && sel.selectedOptions[0].hidden) {
+      const firstOk = [...sel.options].find(o => !o.hidden);
+      if (firstOk) sel.value = firstOk.value;
+    }
+    if (wbSel.selectedOptions[0] && wbSel.selectedOptions[0].hidden) wbSel.value = 'Daylight';
+    syncFilm();
+  };
+  sel.addEventListener('change', syncFilm);
+  modelSel.addEventListener('change', applyModel);
+  applyModel();
+
+  // White balance shift pad
+  const pad = document.querySelector('.wb-pad');
+  if (!pad) return;
+  const marker = pad.querySelector('.wb-marker');
+  const readout = document.querySelector('.wb-readout');
+  const grid = pad.querySelector('.wb-grid');
+  for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) {
+    const d = document.createElement('span');
+    d.className = 'wb-dot';
+    d.style.left = (i * 10) + '%';
+    d.style.top = (j * 10) + '%';
+    grid.appendChild(d);
+  }
+  let dragging = false, r = 3, b = -4;
+  const paint = () => {
+    const x = 50 + (r / 9) * 45;
+    const y = 50 - (b / 9) * 45;
+    marker.style.left = `${x}%`;
+    marker.style.top = `${y}%`;
+    readout.textContent = `R: ${r > 0 ? '+' : ''}${r}　B: ${b > 0 ? '+' : ''}${b}`;
+  };
+  const update = (event) => {
+    const rect = pad.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+    r = Math.max(-9, Math.min(9, Math.round((x - .5) / .45 * 9)));
+    b = Math.max(-9, Math.min(9, Math.round((.5 - y) / .45 * 9)));
+    paint();
+  };
+  pad.addEventListener('pointerdown', e => { dragging = true; pad.setPointerCapture(e.pointerId); update(e); });
+  pad.addEventListener('pointermove', e => { if (dragging) update(e); });
+  pad.addEventListener('pointerup', () => dragging = false);
+  pad.addEventListener('pointercancel', () => dragging = false);
+  pad.addEventListener('keydown', e => {
+    const step = e.shiftKey ? 3 : 1;
+    if (e.key === 'ArrowRight') r = Math.min(9, r + step);
+    else if (e.key === 'ArrowLeft') r = Math.max(-9, r - step);
+    else if (e.key === 'ArrowUp') b = Math.min(9, b + step);
+    else if (e.key === 'ArrowDown') b = Math.max(-9, b - step);
+    else return;
+    e.preventDefault(); paint();
+  });
+  paint();
+})();
+
+  // ---------- Camera Transfer ----------
+  const views = { editor: document.getElementById('view-editor'), transfer: document.getElementById('view-transfer') };
+  const viewTitle = document.getElementById('view-title');
+  let recipeName = 'Coastal Walk';
+  const slots = [
+    { name: 'Coastal Walk', film: 'Classic Chrome' },
+    { name: 'Everyday Nostalgia', film: 'Nostalgic Neg.' },
+    { name: 'Soft Monochrome', film: 'ACROS' },
+    null, null, null, null
+  ];
+  let selectedSlot = 3; // index 0..6 for C1..C7
+  const slotList = document.getElementById('slot-list');
+  const slotSelect = document.getElementById('slot-select');
+  const xferDetail = document.getElementById('xfer-detail');
+  const xferSkip = document.getElementById('xfer-skip');
+  const xferStatus = document.getElementById('xfer-status');
+  const xferSend = document.getElementById('xfer-send');
+  const confirmOverwrite = document.getElementById('set-confirm');
+  const filmOptions = [...document.querySelectorAll('#film-select option')].map(o => o.textContent);
+
+  const collectRecipe = () => {
+    const rows = [];
+    const skipped = [];
+    document.querySelectorAll('.editor-body .group').forEach(g => {
+      if (g.hidden) return;
+      const name = g.querySelector('.field-name').textContent.trim();
+      if (g.classList.contains('unsupported')) { skipped.push(name); return; }
+      const sel = g.querySelector('select');
+      if (sel) rows.push([name, sel.value]);
+      g.querySelectorAll('input.range').forEach(r => {
+        const wrap = r.parentElement;
+        const label = wrap.querySelector('.field-name');
+        const value = wrap.querySelector('.field-value');
+        rows.push([label ? label.textContent.trim() : name, value ? value.textContent.trim() : r.value]);
+      });
+    });
+    const wbSel = document.getElementById('wb-select');
+    rows.unshift(['White Balance', wbSel.value]);
+    rows.unshift(['WB Shift (R / B)', document.querySelector('.wb-readout').textContent.trim()]);
+    return { rows, skipped };
+  };
+
+  const renderSlots = () => {
+    slotList.innerHTML = '';
+    slots.forEach((slot, i) => {
+      const b = document.createElement('button');
+      b.className = 'slot' + (slot ? '' : ' empty') + (i === selectedSlot ? ' selected' : '');
+      b.innerHTML = `<span class="slot-id">C${i + 1}</span><span class="slot-body">` +
+        (slot ? `<span class="slot-name">${slot.name}</span><span class="slot-meta">${slot.film}</span>` : `<span class="slot-name">Trống</span><span class="slot-meta">Chưa có công thức</span>`) +
+        `</span>`;
+      b.addEventListener('click', () => { selectedSlot = i; renderSlots(); renderTarget(); });
+      slotList.appendChild(b);
+    });
+    document.getElementById('slot-count').textContent = slots.filter(Boolean).length;
+    slotSelect.innerHTML = slots.map((slot, i) => `<option value="${i}"${i === selectedSlot ? ' selected' : ''}>C${i + 1}${slot ? ' · ' + slot.name : ' · Trống'}</option>`).join('');
+  };
+
+  const renderTarget = () => {
+    const slot = slots[selectedSlot];
+    xferSend.textContent = slot ? `Ghi đè C${selectedSlot + 1}` : `Ghi vào C${selectedSlot + 1}`;
+    const { rows, skipped } = collectRecipe();
+    xferDetail.innerHTML = rows.map(([k, v]) => `<div class="xfer-row"><b>${k}</b><span>${v}</span></div>`).join('');
+    xferSkip.textContent = skipped.length
+      ? `Bỏ qua vì dòng máy đang chọn không hỗ trợ: ${skipped.join(', ')}.`
+      : 'Tất cả thông số đều được dòng máy này hỗ trợ.';
+  };
+
+  xferSend.addEventListener('click', () => {
+    if (slots[selectedSlot] && confirmOverwrite.checked && !window.confirm(`Ghi đè C${selectedSlot + 1} (${slots[selectedSlot].name})?`)) return;
+    const { rows } = collectRecipe();
+    const film = document.getElementById('film-select').value;
+    slots[selectedSlot] = { name: recipeName, film };
+    xferStatus.textContent = `Đã ghi "${recipeName}" (${rows.length} thông số) vào C${selectedSlot + 1}. Mô phỏng, chưa gửi tới máy thật.`;
+    renderSlots(); renderTarget();
+  });
+  slotSelect.addEventListener('change', () => { selectedSlot = Number(slotSelect.value); renderSlots(); renderTarget(); });
+
+  // ----- Other screens -----
+  const screenTitles = { editor: null, transfer: 'Camera Transfer', recipes: 'My Recipes', library: 'Recipe Library', profiles: 'Camera Profiles', settings: 'Settings' };
+
+  const myRecipes = [
+    { name: 'Coastal Walk', film: 'Classic Chrome', model: 'X-T4', updated: '27/12 09:41' },
+    { name: 'Everyday Nostalgia', film: 'Nostalgic Neg.', model: 'X-T5', updated: '25/12 18:02' },
+    { name: 'Soft Monochrome', film: 'ACROS', model: 'X-T4', updated: '20/12 11:30' },
+    { name: 'Portra Skin', film: 'PRO Neg. Std', model: 'X-T5', updated: '18/12 08:15' },
+    { name: 'Night Eterna', film: 'ETERNA Bleach Bypass', model: 'X-T4', updated: '10/12 21:47' }
+  ];
+  const libraryItems = [
+    { name: 'Warm Film Portrait', film: 'PRO Neg. Std', models: ['X-T4', 'X-T5'] },
+    { name: 'Vintage Cine', film: 'ETERNA / Cinema', models: ['X-T4', 'X-T5', 'X-T6'] },
+    { name: 'Mono Grain', film: 'ACROS', models: ['X-T3', 'X-T4', 'X-T5'] },
+    { name: 'Teal Hour', film: 'Velvia / Vivid', models: ['X-T5', 'X-T6'] },
+    { name: 'Classic Winter', film: 'Classic Chrome', models: ['X-T4', 'X-T5'] },
+    { name: 'Bleach Day', film: 'ETERNA Bleach Bypass', models: ['X-T4', 'X-T5', 'X-T6'] }
+  ];
+  const profiles = [
+    { name: 'X-T4 · Mặc định', model: 'X-T4', gen: 2, fw: '', isDefault: true },
+    { name: 'X-T5 · Studio', model: 'X-T5', gen: 3, fw: '', isDefault: false },
+    { name: 'X-T3 · Đi chơi', model: 'X-T3', gen: 1, fw: '', isDefault: false }
+  ];
+  const featureList = [
+    ['Clarity', 2], ['Color Chrome FX Blue', 2], ['Grain Size', 2], ['ETERNA Bleach Bypass', 2],
+    ['Nostalgic Neg. và REALA ACE', 3], ['Smooth Skin Effect', 3], ['Auto Ambiance / Auto White Priority', 3],
+    ['Area Optimal D Range (thay D-Range Priority)', 4]
+  ];
+  let selectedProfile = 0;
+
+  const fillFilter = (el, allLabel) => {
+    el.innerHTML = `<option value="">${allLabel}</option>` + filmOptions.map(f => `<option>${f}</option>`).join('');
+  };
+  const escapeHtml = (t) => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  const renderRecipes = () => {
+    const q = document.getElementById('recipe-search').value.trim().toLowerCase();
+    const f = document.getElementById('recipe-filter').value;
+    const rows = myRecipes.map((r, i) => ({ r, i })).filter(({ r }) =>
+      (!q || r.name.toLowerCase().includes(q)) && (!f || r.film === f));
+    document.getElementById('recipe-count').textContent = `${rows.length} công thức`;
+    document.getElementById('recipe-rows').innerHTML = rows.map(({ r, i }) => `
+      <tr><td><b>${escapeHtml(r.name)}</b></td><td>${r.film}</td><td class="muted">${r.model}</td><td class="muted">${r.updated}</td>
+      <td><div class="acts"><button class="btn" data-act="open" data-i="${i}">Mở</button><button class="btn" data-act="dup" data-i="${i}">Nhân bản</button><button class="btn" data-act="del" data-i="${i}">Xóa</button></div></td></tr>`).join('')
+      || '<tr><td colspan="5" class="muted">Không có công thức phù hợp</td></tr>';
+  };
+
+  const renderLibrary = () => {
+    const q = document.getElementById('lib-search').value.trim().toLowerCase();
+    const f = document.getElementById('lib-filter').value;
+    const items = libraryItems.filter(it => (!q || it.name.toLowerCase().includes(q)) && (!f || it.film === f));
+    document.getElementById('lib-cards').innerHTML = items.map(it => {
+      const added = myRecipes.some(r => r.name === it.name);
+      return `<div class="rcard"><div class="rname">${escapeHtml(it.name)}</div>
+        <div class="rmeta">${it.film}</div>
+        <div>${it.models.map(m => `<span class="tag">${m}</span>`).join('')}</div>
+        <div class="rfoot"><span class="rmeta">Công thức mẫu</span>
+        <button class="btn ${added ? '' : 'primary'}" data-add="${escapeHtml(it.name)}" ${added ? 'disabled' : ''}>${added ? 'Đã thêm' : 'Thêm vào của tôi'}</button></div></div>`;
+    }).join('') || '<div class="rmeta" style="padding:10px">Không có công thức phù hợp</div>';
+  };
+
+  const renderProfiles = () => {
+    document.getElementById('profile-list').innerHTML = profiles.map((p, i) => `
+      <button class="pitem ${i === selectedProfile ? 'selected' : ''}" data-profile="${i}">
+        <span><span class="pname">${escapeHtml(p.name)}</span><span class="pmeta" style="display:block">${p.model}</span></span>
+        ${p.isDefault ? '<span class="badge">Mặc định</span>' : ''}
+      </button>`).join('');
+    const p = profiles[selectedProfile];
+    const supported = featureList.filter(([, min]) => p.gen >= min).map(([n]) => n);
+    const unsupported = featureList.filter(([, min]) => p.gen < min).map(([n]) => n);
+    document.getElementById('profile-detail').innerHTML = `
+      <div class="field-row"><span class="lbl">Tên profile</span><input class="input" style="min-width:0;width:100%" value="${escapeHtml(p.name)}"></div>
+      <div class="field-row"><span class="lbl">Dòng máy</span><select class="input input-sm" style="width:100%">
+        ${['X-T6', 'X-T5', 'X-T4', 'X-T3'].map(m => `<option${m === p.model ? ' selected' : ''}>${m}</option>`).join('')}</select></div>
+      <div class="field-row"><span class="lbl">Phiên bản firmware</span><input class="input" style="min-width:0;width:100%" placeholder="Nhập phiên bản trên máy"></div>
+      <div class="feat-cols">
+        <div><h4>Hỗ trợ</h4><ul style="padding:0;margin:0">${supported.map(n => `<li>${n}</li>`).join('') || '<li>—</li>'}</ul></div>
+        <div><h4>Không hỗ trợ</h4><ul class="no" style="padding:0;margin:0">${unsupported.map(n => `<li>${n}</li>`).join('') || '<li>—</li>'}</ul></div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button class="btn" id="profile-delete">Xóa profile</button>
+        <button class="btn primary" id="profile-default" ${p.isDefault ? 'disabled' : ''}>${p.isDefault ? 'Đang là mặc định' : 'Đặt làm mặc định'}</button>
+      </div>`;
+  };
+
+  const showView = (name) => {
+    document.querySelectorAll('[data-screen]').forEach(el => { el.hidden = el.dataset.screen !== name; });
+    viewTitle.textContent = name === 'editor' ? recipeName : screenTitles[name];
+    document.querySelectorAll('.nav-item[data-view]').forEach(n => n.classList.toggle('active', n.dataset.view === name));
+    if (name === 'transfer') { renderSlots(); renderTarget(); }
+    if (name === 'recipes') renderRecipes();
+    if (name === 'library') renderLibrary();
+    if (name === 'profiles') renderProfiles();
+  };
+  document.querySelectorAll('.nav-item[data-view]').forEach(n => n.addEventListener('click', () => showView(n.dataset.view)));
+  document.getElementById('send-to-camera').addEventListener('click', () => showView('transfer'));
+  document.querySelector('.editor-body') && document.querySelectorAll('.editor-body input.range, .editor-body select, #wb-select').forEach(el => {
+    el.addEventListener('change', () => { if (!views.transfer.hidden) renderTarget(); });
+    el.addEventListener('input', () => { if (!views.transfer.hidden) renderTarget(); });
+  });
+  fillFilter(document.getElementById('recipe-filter'), 'Tất cả kiểu phim');
+  fillFilter(document.getElementById('lib-filter'), 'Tất cả kiểu phim');
+  document.getElementById('recipe-search').addEventListener('input', renderRecipes);
+  document.getElementById('recipe-filter').addEventListener('change', renderRecipes);
+  document.getElementById('lib-search').addEventListener('input', renderLibrary);
+  document.getElementById('lib-filter').addEventListener('change', renderLibrary);
+  document.getElementById('new-recipe').addEventListener('click', () => { recipeName = 'Công thức mới'; showView('editor'); });
+  document.getElementById('recipe-rows').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const r = myRecipes[Number(b.dataset.i)];
+    if (b.dataset.act === 'open') { recipeName = r.name; showView('editor'); }
+    if (b.dataset.act === 'dup') { myRecipes.push({ ...r, name: r.name + ' (bản sao)', updated: 'Vừa xong' }); renderRecipes(); }
+    if (b.dataset.act === 'del' && window.confirm(`Xóa "${r.name}"?`)) { myRecipes.splice(Number(b.dataset.i), 1); renderRecipes(); }
+  });
+  document.getElementById('lib-cards').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-add]'); if (!b) return;
+    const it = libraryItems.find(x => x.name === b.dataset.add);
+    myRecipes.push({ name: it.name, film: it.film, model: it.models[0], updated: 'Vừa xong' });
+    renderLibrary();
+  });
+  document.getElementById('profile-list').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-profile]'); if (!b) return;
+    selectedProfile = Number(b.dataset.profile); renderProfiles();
+  });
+  document.getElementById('profile-detail').addEventListener('click', (e) => {
+    const p = profiles[selectedProfile];
+    if (e.target.id === 'profile-default') { profiles.forEach(x => x.isDefault = false); p.isDefault = true; renderProfiles(); }
+    if (e.target.id === 'profile-delete' && profiles.length > 1 && window.confirm(`Xóa "${p.name}"?`)) {
+      profiles.splice(selectedProfile, 1); selectedProfile = 0;
+      if (!profiles.some(x => x.isDefault)) profiles[0].isDefault = true;
+      renderProfiles();
+    }
+  });
+  document.getElementById('new-profile').addEventListener('click', () => {
+    profiles.push({ name: 'Profile mới', model: 'X-T4', gen: 2, fw: '', isDefault: false });
+    selectedProfile = profiles.length - 1; renderProfiles();
+  });
+  renderSlots();
+</script>
+</body>
+</html>

@@ -1,0 +1,304 @@
+import SwiftUI
+
+/// Editor column layout. The Recipe settings column is 30% narrower than the
+/// original concept layout; the freed width expands the left column.
+enum RecipeEditorLayout {
+    static let settingsWidthScale: CGFloat = 0.70
+    static let pickerColumnCount = 2
+
+    static func widths(innerWidth: CGFloat, gap: CGFloat) -> (left: CGFloat, right: CGFloat) {
+        let available = max(0, innerWidth - gap)
+        let baseLeft = min(max(400, available * 0.44), 640)
+        let baseRight = max(0, available - baseLeft)
+        let right = baseRight * settingsWidthScale
+        return (max(0, available - right), right)
+    }
+}
+
+struct RecipeEditorView: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        GeometryReader { proxy in
+            let compact = appState.isCompactHeight
+            // Shared area spacing token: outer padding of the content area and
+            // the gap between panels in both directions.
+            let area = appState.areaSpacing
+            let gap: CGFloat = area
+            let outer: CGFloat = area
+            let innerWidth = max(0, proxy.size.width - outer * 2)
+            let columnHeight = max(0, proxy.size.height - outer * 2)
+            let columns = RecipeEditorLayout.widths(innerWidth: innerWidth, gap: gap)
+            let leftWidth = columns.left
+            let rightWidth = columns.right
+            let halfHeight = max(0, (columnHeight - gap) / 2)
+
+            HStack(alignment: .top, spacing: gap) {
+                VStack(spacing: gap) {
+                    PreviewPanel(compact: compact)
+                        .frame(width: leftWidth, height: halfHeight)
+                    WBShiftPanel(compact: compact)
+                        .frame(width: leftWidth, height: halfHeight)
+                }
+                RecipeSettingsPanel(compact: compact, panelWidth: rightWidth)
+                    .frame(width: rightWidth, height: columnHeight)
+            }
+            .padding(outer)
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+        }
+        .background(Color.bgApp)
+    }
+}
+
+// MARK: - WB Shift panel
+
+/// Size and padding rules for the WB Shift panel (design spec sections 4.5 and 5.1).
+enum WBShiftPanelLayout {
+    static let shortWindowThreshold: CGFloat = 860
+
+    static func isShortWindow(height: CGFloat) -> Bool {
+        height < shortWindowThreshold
+    }
+
+    /// `min(200, 20% of window height)` below 860 pt; otherwise the section
+    /// 4.5 rule `min(220, 22% of window height)`.
+    static func padSize(windowHeight height: CGFloat) -> CGFloat {
+        let clamped = max(0, height)
+        return isShortWindow(height: height)
+            ? min(200, clamped * 0.20)
+            : min(220, clamped * 0.22)
+    }
+
+    /// Windows shorter than 860 pt use 10 pt top, 16 pt sides and 12 pt bottom.
+    /// Taller windows keep the existing panel body insets.
+    static func bodyPadding(windowHeight height: CGFloat, compact: Bool) -> EdgeInsets {
+        if isShortWindow(height: height) {
+            return EdgeInsets(top: 10, leading: 16, bottom: 12, trailing: 16)
+        }
+        return EdgeInsets(
+            top: compact ? 6 : 8,
+            leading: 16,
+            bottom: compact ? 8 : 12,
+            trailing: 16
+        )
+    }
+}
+
+private struct WBShiftPanel: View {
+    let compact: Bool
+    @Environment(AppState.self) private var appState
+
+    private var padSize: CGFloat {
+        WBShiftPanelLayout.padSize(windowHeight: appState.windowSize.height)
+    }
+
+    private var bodyPadding: EdgeInsets {
+        WBShiftPanelLayout.bodyPadding(
+            windowHeight: appState.windowSize.height,
+            compact: compact
+        )
+    }
+
+    var body: some View {
+        let params = appState.currentRecipe.parameters
+        let readout = ParameterFormatter.wbShiftReadout(r: params.wbShiftR, b: params.wbShiftB)
+        let padSupported = appState.isSupported(.wbShift)
+
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    TooltipLabel(
+                        text: L("param.wbShift.label"),
+                        tooltipKey: "tooltip.wbShift",
+                        font: .panelTitle
+                    )
+                    Text(L("editor.wb.hint"))
+                        .font(.panelHint)
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
+                Spacer(minLength: 8)
+                Text(readout)
+                    .font(.system(size: 12, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(padSupported ? Color.accent : Color.textTertiary)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .accessibilityIdentifier("editor.wbReadout")
+            }
+            .padding(.horizontal, 17)
+            .padding(.vertical, compact ? 11 : 15)
+
+            VStack(alignment: .leading, spacing: compact ? 8 : 10) {
+                ParameterPickerView(key: .whiteBalance)
+                HStack(alignment: .center, spacing: 14) {
+                    WBShiftPadStage(size: padSize)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(L("wb.note.vertical"))
+                        Text(L("wb.note.horizontal"))
+                        Text(L("wb.note.drag"))
+                        Text(L("wb.note.shift"))
+                    }
+                    .font(.system(size: 10, weight: .regular))
+                    .foregroundStyle(Color.textSecondary)
+                    .lineSpacing(1.5)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .opacity(padSupported ? 1 : 0.38)
+                .allowsHitTesting(padSupported)
+            }
+            .padding(bodyPadding)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .background(Color.bgPanel)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.line, lineWidth: 1)
+        )
+        .panelShadow()
+    }
+}
+
+// MARK: - Recipe settings panel
+
+private struct RecipeSettingsPanel: View {
+    let compact: Bool
+    let panelWidth: CGFloat
+    @Environment(AppState.self) private var appState
+
+    private var generationPickerWidth: CGFloat {
+        if panelWidth >= 600 { return 228 }
+        if panelWidth >= 430 { return 186 }
+        return 158
+    }
+
+    private var generationOptions: [PopUpOption] {
+        CameraGeneration.allCases.map { generation in
+            PopUpOption(id: String(generation.rawValue), title: generation.pickerTitle)
+        }
+    }
+
+    private var generationBinding: Binding<String> {
+        Binding(
+            get: { String(appState.editorGeneration.rawValue) },
+            set: { raw in
+                if let value = Int(raw), let generation = CameraGeneration(rawValue: value) {
+                    appState.setEditorGeneration(generation)
+                }
+            }
+        )
+    }
+
+    var body: some View {
+        PanelView(
+            title: L("editor.settings.title"),
+            hint: L("editor.settings.hint"),
+            hintLineLimit: 3,
+            compact: compact,
+            trailing: AnyView(headerControls),
+            contentPadding: EdgeInsets(
+                top: compact ? 6 : 12,
+                leading: compact ? 16 : 18,
+                bottom: compact ? 12 : 16,
+                trailing: compact ? 16 : 18
+            )
+        ) {
+            VStack(alignment: .leading, spacing: 0) {
+                sliderSection
+                Rectangle()
+                    .fill(Color.lineSoft)
+                    .frame(height: 1)
+                    .padding(.vertical, compact ? 8 : 12)
+                pickerGrid
+                Spacer(minLength: 6)
+                Text(L("editor.isoNote"))
+                    .font(.helperText)
+                    .foregroundStyle(Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("editor.isoNote")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    private var headerControls: some View {
+        HStack(spacing: 8) {
+            PopUpPicker(
+                options: generationOptions,
+                selection: generationBinding,
+                height: 28,
+                fontSize: 12,
+                accessibilityLabel: L("editor.cameraModel.label"),
+                accessibilityIdentifier: "editor.cameraModel"
+            )
+            .frame(width: generationPickerWidth)
+
+            Menu {
+                Button {
+                    appState.revert()
+                } label: {
+                    Text(L("editor.more.reset"))
+                }
+                .disabled(!appState.isDirty)
+                Button {
+                    appState.duplicate(appState.currentRecipe)
+                } label: {
+                    Text(L("editor.more.duplicate"))
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.textPrimary)
+                    .frame(width: 30, height: 28)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(Color.controlBg)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(Color.line, lineWidth: 1)
+                    )
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .accessibilityLabel(Text(L("editor.more.label")))
+            .accessibilityIdentifier("editor.more")
+        }
+    }
+
+    private var sliderSection: some View {
+        VStack(alignment: .leading, spacing: compact ? 5 : 8) {
+            HStack(alignment: .top, spacing: 14) {
+                ParameterSliderView(key: .highlight)
+                ParameterSliderView(key: .shadow)
+            }
+            ParameterSliderView(key: .color)
+            ParameterSliderView(key: .sharpness)
+            ParameterSliderView(key: .clarity)
+            ParameterSliderView(key: .highISONR)
+            if appState.showsMonochromaticRow() {
+                HStack(alignment: .top, spacing: 14) {
+                    ParameterSliderView(key: .monochromaticWC)
+                    ParameterSliderView(key: .monochromaticMG)
+                }
+            }
+        }
+    }
+
+    private var pickerGrid: some View {
+        let columns = Array(
+            repeating: GridItem(.flexible(minimum: 0, maximum: .infinity), spacing: compact ? 10 : 14, alignment: .top),
+            count: RecipeEditorLayout.pickerColumnCount
+        )
+        return LazyVGrid(columns: columns, alignment: .leading, spacing: compact ? 7 : 11) {
+            ForEach(ParameterKey.gridKeys, id: \.self) { key in
+                ParameterPickerView(key: key)
+            }
+        }
+    }
+}
