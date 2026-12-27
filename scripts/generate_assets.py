@@ -8,7 +8,7 @@ import math
 import random
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 RES = ROOT / "FujiRecipeStudio" / "Resources"
@@ -134,34 +134,57 @@ def make_icon_master() -> Image.Image:
     body.alpha_composite(hl)
     canvas.alpha_composite(body)
 
-    # White geometric "F".
-    font = None
-    for candidate in [
-        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
-        "/System/Library/Fonts/HelveticaNeue.ttc",
-        "/System/Library/Fonts/Supplemental/Arial.ttf",
-    ]:
-        if Path(candidate).exists():
-            try:
-                font = ImageFont.truetype(candidate, 560 * scale)
-                break
-            except Exception:
-                continue
-    if font is None:
-        font = ImageFont.load_default()
-    d = ImageDraw.Draw(canvas)
-    bbox = d.textbbox((0, 0), "F", font=font)
-    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    tx = (W - tw) / 2 - bbox[0] - 12 * scale
-    ty = (W - th) / 2 - bbox[1] - 10 * scale
-    # Soft text shadow.
-    ts = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    tsd = ImageDraw.Draw(ts)
-    tsd.text((tx, ty + 10 * scale), "F", font=font, fill=(60, 20, 10, 80))
-    ts = ts.filter(ImageFilter.GaussianBlur(10 * scale))
-    canvas.alpha_composite(ts)
-    d = ImageDraw.Draw(canvas)
-    d.text((tx, ty), "F", font=font, fill=(255, 250, 246, 255))
+    # Simple white line camera mark: rounded body, top viewfinder hump,
+    # circular lens and a small flash dot.
+    def sc(v):
+        return v * scale
+
+    camera_mask = Image.new("L", (W, W), 0)
+    md = ImageDraw.Draw(camera_mask)
+    line_width = int(sc(38))
+
+    # Body and top hump outlines.
+    md.rounded_rectangle(
+        (sc(236), sc(354), sc(788), sc(730)),
+        radius=int(sc(62)),
+        outline=255,
+        width=line_width,
+    )
+    md.rounded_rectangle(
+        (sc(346), sc(272), sc(550), sc(430)),
+        radius=int(sc(30)),
+        outline=255,
+        width=line_width,
+    )
+    # Open the hump into the body: remove the body top edge and hump bottom
+    # edge between the hump side walls.
+    md.rectangle(
+        (sc(384), sc(354), sc(512), sc(430)),
+        fill=0,
+    )
+
+    # Lens ring and small flash dot.
+    md.ellipse(
+        (sc(404), sc(432), sc(620), sc(648)),
+        outline=255,
+        width=line_width,
+    )
+    md.ellipse(
+        (sc(686), sc(412), sc(722), sc(448)),
+        fill=255,
+    )
+
+    # Subtle shadow under the line work, then the warm white stroke.
+    shadow_mask = Image.new("L", (W, W), 0)
+    shadow_mask.paste(camera_mask, (0, int(sc(12))))
+    shadow_mask = shadow_mask.filter(ImageFilter.GaussianBlur(sc(10)))
+    shadow_layer = Image.new("RGBA", (W, W), (40, 15, 8, 0))
+    shadow_layer.putalpha(shadow_mask.point(lambda a: int(a * 0.26)))
+    canvas.alpha_composite(shadow_layer)
+
+    line_layer = Image.new("RGBA", (W, W), (255, 250, 246, 0))
+    line_layer.putalpha(camera_mask)
+    canvas.alpha_composite(line_layer)
 
     return canvas.resize((S, S), Image.LANCZOS)
 

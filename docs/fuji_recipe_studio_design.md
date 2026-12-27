@@ -72,7 +72,7 @@ Buttons use the standard macOS bordered button style, with rounded corners of 8 
 ### 2.4 Sidebar
 - Spans the full window height, including the titlebar area. The native macOS window controls (close, minimize, zoom) sit at its top-left over the dark background; the sidebar content starts below a 26 pt clear lane for those controls.
 - Background: `#202329` (dark graphite). Text: `#E8EAF0`. Secondary text: `#9DA4B0`.
-- Top: app mark (rounded square, 34 pt, accent background, white "F") and two lines: "FUJI RECIPE" (bold) and "STUDIO · CONCEPT UI" (11 pt, secondary).
+- Top: app mark (rounded square, 34 pt, accent background, white line camera icon) and two lines: "FUJI RECIPE" (bold) and "STUDIO · CONCEPT UI" (11 pt, secondary).
 - Section label style: 10 pt, uppercase, letter spacing 1.3 pt, color `#858D9A`.
 - Items (height about 40 pt, corner radius 9 pt, icon 18 pt wide):
   - WORKSPACE: Recipe Editor (◈), My Recipes (▤), Camera Transfer (⇄), Recipe Library (▦)
@@ -426,7 +426,7 @@ Check each of these in screenshots before release.
 
 ## 10. Assets
 
-- App icon: rounded square in accent color (`#C65B3E`) with a white "F" in a bold geometric typeface. Provide all required macOS sizes.
+- App icon: rounded square in accent color (`#C65B3E`) with a simple white line camera glyph. Provide all required macOS sizes.
 - Sample preview image: a licensed or generated landscape with muted greens and warm highlights. Do not ship third-party photographs without a license.
 - SF Symbols used: `paintpalette` (Recipe Editor, optional), `square.stack` (My Recipes), `arrow.left.arrow.right` (Camera Transfer), `books.vertical` (Recipe Library), `camera.aperture` (Camera Profiles), `gearshape` (Settings). Confirm each symbol exists on macOS 14 before use; use the closest available alternative if not.
 

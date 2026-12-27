@@ -43,8 +43,8 @@ struct SidebarView: View {
                 .fill(Color.accent)
                 .frame(width: 34, height: 34)
                 .overlay(
-                    Text("F")
-                        .font(.system(size: 19, weight: .heavy, design: .rounded))
+                    Image(systemName: "camera")
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Color.white)
                 )
                 .accessibilityHidden(true)
