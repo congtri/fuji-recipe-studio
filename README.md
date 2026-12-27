@@ -2,6 +2,8 @@
 
 A native macOS SwiftUI app for editing Fujifilm film simulation recipes and writing them to camera custom slots.
 
+> **Development status:** This app is still under development and may be unstable or contain bugs. Back up your camera settings before writing to the camera.
+
 ![](docs/recipe-editor.png)
 
 ## Requirements
