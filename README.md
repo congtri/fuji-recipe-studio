@@ -104,6 +104,13 @@ Nostalgic Negative, Summer Chrome and Vibrant Astia Soft). They are seeded
 with their sample photos on first launch and can also be imported manually from
 that folder. Regenerate them with `./scripts/generate_default_recipes.sh`.
 
+Default recipe credits:
+
+- **Nostalgic Negative for the rest of us** — Joe D'Agostino, [josephdagostinophotography.com](https://www.josephdagostinophotography.com)
+- **Classic Cuban Negative, CubanAce, Summer Chrome and Vibrant Astia Soft** — Osan Bilgi, [osan-bilgi.com](https://www.osan-bilgi.com)
+
+Thank you to Joe D'Agostino and Osan Bilgi for sharing these recipes and sample photos.
+
 ## Demo stub transport
 
 No camera is required. To run with the in-memory demo transport instead of probing USB for a real camera, set `FUJI_RECIPE_STUDIO_TRANSPORT=stub` in the scheme's environment variables. UI tests use this automatically.
