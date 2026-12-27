@@ -543,6 +543,7 @@ let area = windowWidth >= 1440 ? 10.0 : 8.0   // Spacing.area, in pt
 - Used as the **gap between panels** in both directions on every screen: editor columns and preview/WB Shift stack, Camera Transfer panels, Camera Profiles list/detail panels, the four Settings panels, and Recipe Library cards.
 - Used as the **sidebar top, bottom and left padding** (top/bottom/left; the trailing side uses the same value for symmetry), replacing the old vertical padding.
 - Used as the **toolbar horizontal padding**: the 52 pt toolbar spans the content column to the right of the full-height sidebar; the first toolbar item starts `Spacing.area` from the toolbar's left edge and the last item ends `Spacing.area` from its right edge. The native window controls sit at the top-left of the sidebar, with a clear lane above the sidebar content.
+- The **toolbar title is display-only** (not an editable text field): topbar text is non-selectable, and dragging the title or empty toolbar space moves the window. The editor recipe name still updates in the title when state changes.
 - Does **not** change padding inside panels (header, body, footer insets), spacing between rows inside panels, spacing between sidebar items, corner radii, borders or font sizes.
 - If the spacing change frees space, do not enlarge controls; leave the space empty.
 

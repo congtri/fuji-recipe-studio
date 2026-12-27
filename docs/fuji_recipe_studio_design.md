@@ -57,7 +57,7 @@ It does not change padding inside a panel (header, body, footer insets), spacing
 The toolbar is a 52 pt bar at the top of the content column, to the right of the full-height sidebar (the window controls live in the sidebar, not here). It uses `Spacing.area` (10 pt at windows ≥1440 pt wide, 8 pt below) as horizontal padding on both sides, so the first item starts `Spacing.area` from the toolbar's left edge and the last item ends `Spacing.area` from its right edge.
 
 Left to right:
-- Screen title. In the editor, the recipe name. Bold, 15 pt.
+- Screen title. In the editor, the recipe name. Bold, 15 pt. Display-only chrome: topbar text is not selectable.
 - In the editor only: a small accent label "● Unsaved changes" (12 pt, accent color) when the recipe has unsaved changes.
 - Spacer.
 - Camera status pill: green dot + "{model} Connected" (for example "X-T4 Connected"). Hidden when the window is narrower than 1100 pt.

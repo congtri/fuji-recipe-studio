@@ -21,6 +21,7 @@ struct AppToolbarView: View {
                 ToolbarActionsView()
             }
             .padding(.horizontal, area)
+            .textSelection(.disabled)
         }
         .frame(height: Self.height)
         .frame(maxWidth: .infinity)
@@ -62,27 +63,23 @@ private struct WindowDragView: NSViewRepresentable {
     func updateNSView(_ nsView: DragView, context: Context) {}
 }
 
-/// Leading toolbar content: screen title (editable recipe name in the editor)
-/// followed by the "● Unsaved changes" accent label when needed.
+/// Leading toolbar content: non-selectable screen title (the recipe name in
+/// the editor) followed by the "● Unsaved changes" accent label when needed.
 struct ToolbarTitleView: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
         HStack(spacing: 10) {
             if appState.screen == .editor {
-                TextField(
-                    "",
-                    text: Binding(
-                        get: { appState.currentRecipe.name },
-                        set: { appState.setRecipeName($0) }
-                    )
-                )
-                .textFieldStyle(.plain)
-                .font(.screenTitle)
-                .foregroundStyle(Color.textPrimary)
-                .frame(minWidth: 110, idealWidth: 180, maxWidth: 240)
-                .accessibilityLabel(Text(L("toolbar.recipeName")))
-                .accessibilityIdentifier("toolbar.recipeName")
+                Text(appState.currentRecipe.name)
+                    .font(.screenTitle)
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 240, alignment: .leading)
+                    .accessibilityLabel(Text(L("toolbar.recipeName")))
+                    .accessibilityValue(Text(appState.currentRecipe.name))
+                    .accessibilityIdentifier("toolbar.recipeName")
 
                 if appState.isDirty {
                     Text("● " + L("toolbar.unsaved"))
@@ -101,6 +98,10 @@ struct ToolbarTitleView: View {
                     .accessibilityIdentifier("toolbar.screenTitle")
             }
         }
+        // Topbar text is window chrome, not selectable content; clicks and
+        // drags on the title fall through to the window-drag background.
+        .textSelection(.disabled)
+        .allowsHitTesting(false)
     }
 }
 

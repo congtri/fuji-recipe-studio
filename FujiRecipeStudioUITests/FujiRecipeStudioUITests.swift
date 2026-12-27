@@ -474,6 +474,9 @@ final class FujiRecipeStudioUITests: XCTestCase {
         waitFor(window)
         let beforeOffset = title.frame.minY - window.frame.minY
         XCTAssertLessThan(beforeOffset, 40, "Topbar title should sit at the top of the window")
+        XCTAssertEqual(title.elementType, .staticText, "Recipe title in the topbar must be non-editable display text")
+        XCTAssertEqual(app.textFields.matching(identifier: "toolbar.recipeName").count, 0,
+                       "Topbar recipe title must not be a selectable text field")
         XCTAssertTrue(topLeftIsDarkSidebar(window), "Sidebar should extend behind the titlebar at launch")
 
         element("toolbar.import").click()
