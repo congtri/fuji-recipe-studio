@@ -6,6 +6,8 @@ from pathlib import Path
 import json
 import math
 import random
+import subprocess
+import tempfile
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -89,104 +91,14 @@ for name, hex_color in COLORS.items():
 # App icon
 # ---------------------------------------------------------------------------
 def make_icon_master() -> Image.Image:
-    S = 1024
-    scale = 4
-    W = S * scale
-    canvas = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-
-    # macOS-style inset rounded square.
-    margin = 88 * scale
-    rect = (margin, margin, W - margin, W - margin)
-    radius = 200 * scale
-
-    # Soft drop shadow.
-    shadow = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shadow)
-    sd.rounded_rectangle((rect[0], rect[1] + 18 * scale, rect[2], rect[3] + 18 * scale), radius=radius, fill=(20, 12, 8, 105))
-    shadow = shadow.filter(ImageFilter.GaussianBlur(22 * scale))
-    canvas.alpha_composite(shadow)
-
-    # Accent gradient body.
-    body = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    bd = ImageDraw.Draw(body)
-    bd.rounded_rectangle(rect, radius=radius, fill=(198, 91, 62, 255))
-    top = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    td = ImageDraw.Draw(top)
-    td.rounded_rectangle(rect, radius=radius, fill=(230, 126, 92, 255))
-    mask = Image.new("L", (W, W), 0)
-    md = ImageDraw.Draw(mask)
-    md.rounded_rectangle(rect, radius=radius, fill=255)
-    grad = Image.new("L", (W, W), 0)
-    gd = ImageDraw.Draw(grad)
-    for y in range(W):
-        v = int(120 * (1 - y / W) ** 1.6)
-        gd.line([(0, y), (W, y)], fill=v)
-    body = Image.composite(top, body, Image.composite(grad, Image.new("L", (W, W), 0), mask))
-    bd = ImageDraw.Draw(body)
-    # Re-apply rounded alpha boundary.
-    body.putalpha(mask)
-
-    # Inner highlight edge.
-    hl = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    hd = ImageDraw.Draw(hl)
-    hd.rounded_rectangle((rect[0] + 3 * scale, rect[1] + 3 * scale, rect[2] - 3 * scale, rect[3] - 3 * scale),
-                         radius=radius - 3 * scale, outline=(255, 255, 255, 38), width=5 * scale)
-    body.alpha_composite(hl)
-    canvas.alpha_composite(body)
-
-    # Simple white line camera mark: rounded body, top viewfinder hump,
-    # circular lens and a small flash dot.
-    def sc(v):
-        return v * scale
-
-    camera_mask = Image.new("L", (W, W), 0)
-    md = ImageDraw.Draw(camera_mask)
-    line_width = int(sc(38))
-
-    # Body and top hump outlines.
-    md.rounded_rectangle(
-        (sc(236), sc(354), sc(788), sc(730)),
-        radius=int(sc(62)),
-        outline=255,
-        width=line_width,
-    )
-    md.rounded_rectangle(
-        (sc(346), sc(272), sc(550), sc(430)),
-        radius=int(sc(30)),
-        outline=255,
-        width=line_width,
-    )
-    # Open the hump into the body: remove the body top edge and hump bottom
-    # edge between the hump side walls.
-    md.rectangle(
-        (sc(384), sc(354), sc(512), sc(430)),
-        fill=0,
-    )
-
-    # Lens ring and small flash dot.
-    md.ellipse(
-        (sc(404), sc(432), sc(620), sc(648)),
-        outline=255,
-        width=line_width,
-    )
-    md.ellipse(
-        (sc(686), sc(412), sc(722), sc(448)),
-        fill=255,
-    )
-
-    # Subtle shadow under the line work, then the warm white stroke.
-    shadow_mask = Image.new("L", (W, W), 0)
-    shadow_mask.paste(camera_mask, (0, int(sc(12))))
-    shadow_mask = shadow_mask.filter(ImageFilter.GaussianBlur(sc(10)))
-    shadow_layer = Image.new("RGBA", (W, W), (40, 15, 8, 0))
-    shadow_layer.putalpha(shadow_mask.point(lambda a: int(a * 0.26)))
-    canvas.alpha_composite(shadow_layer)
-
-    line_layer = Image.new("RGBA", (W, W), (255, 250, 246, 0))
-    line_layer.putalpha(camera_mask)
-    canvas.alpha_composite(line_layer)
-
-    return canvas.resize((S, S), Image.LANCZOS)
+    """Render the 1024 px master with AppKit so the Dock icon matches the
+    sidebar app icon (solid accent tile + white SF Symbol "camera")."""
+    helper = ROOT / "scripts" / "render_app_icon.swift"
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "icon_master.png"
+        subprocess.run(["swift", str(helper), str(out)], check=True)
+        with Image.open(out) as rendered:
+            return rendered.convert("RGBA").copy()
 
 
 icon_dir = ASSETS / "AppIcon.appiconset"
