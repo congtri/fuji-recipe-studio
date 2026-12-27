@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 final class FujiRecipeStudioUITests: XCTestCase {
@@ -440,6 +441,55 @@ final class FujiRecipeStudioUITests: XCTestCase {
         XCTAssertTrue(element("sidebar.settings").label.contains("Cài đặt"), "Sidebar should be localized, got '\(element("sidebar.settings").label)'")
         waitFor(element("editor.cameraModel"))
         waitForStaticText("Thiết lập công thức")
+    }
+
+    /// True when the top-left corner of the window shows the dark sidebar
+    /// extending behind the titlebar area (rather than the light system
+    /// titlebar strip that appears when the window loses full-size content).
+    private func topLeftIsDarkSidebar(_ window: XCUIElement) -> Bool {
+        let image = window.screenshot().image
+        var rect = CGRect(origin: .zero, size: image.size)
+        guard let cgImage = image.cgImage(forProposedRect: &rect, context: nil, hints: nil),
+              cgImage.width > 0, cgImage.height > 0 else {
+            return false
+        }
+        let scale = CGFloat(cgImage.width) / max(window.frame.width, 1)
+        let x = min(cgImage.width - 1, max(0, Int(90 * scale)))
+        let y = min(cgImage.height - 1, max(0, Int(10 * scale)))
+        guard let pixel = cgImage.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)) else {
+            return false
+        }
+        let color = NSBitmapImageRep(cgImage: pixel).colorAt(x: 0, y: 0)?.usingColorSpace(.deviceRGB)
+        guard let color else { return false }
+        // Sidebar background #202329; a visible system titlebar is light gray.
+        return color.redComponent < 0.35 && color.greenComponent < 0.35 && color.blueComponent < 0.4
+    }
+
+    // MARK: - 11. Import cancel keeps the topbar anchored
+
+    func testImportCancelKeepsTopbarAnchored() {
+        let title = element("toolbar.recipeName")
+        waitFor(title)
+        let window = app.windows.firstMatch
+        waitFor(window)
+        let beforeOffset = title.frame.minY - window.frame.minY
+        XCTAssertLessThan(beforeOffset, 40, "Topbar title should sit at the top of the window")
+        XCTAssertTrue(topLeftIsDarkSidebar(window), "Sidebar should extend behind the titlebar at launch")
+
+        element("toolbar.import").click()
+
+        let cancel = app.sheets.buttons["Cancel"].firstMatch
+        waitFor(cancel, timeout: 8, "Import panel Cancel button")
+        cancel.click()
+        XCTAssertTrue(waitUntil(timeout: 6) { !cancel.exists }, "Import panel should close after Cancel")
+
+        let afterOffset = title.frame.minY - window.frame.minY
+        XCTAssertTrue(waitUntil(timeout: 3) {
+            abs((title.frame.minY - window.frame.minY) - beforeOffset) < 2
+        }, "Topbar shifted after cancelling import (before \(beforeOffset), after \(afterOffset))")
+        XCTAssertLessThan(title.frame.minY - window.frame.minY, 40, "Topbar should remain at the top of the window")
+        XCTAssertTrue(waitUntil(timeout: 3) { self.topLeftIsDarkSidebar(window) },
+                      "Window titlebar strip reappeared after cancelling import")
     }
 
     // MARK: - 10. Tooltip on hover

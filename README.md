@@ -46,7 +46,16 @@ If you open the project in Xcode before installing the SDK, the **Fujifilm SDK**
 
 ## Build and run
 
-Open `FujiRecipeStudio.xcodeproj` in Xcode and run the `FujiRecipeStudio` scheme, or build from the command line:
+Quickest way to build and open the app for testing:
+
+```bash
+./scripts/build_and_run.sh          # real camera transport (default)
+./scripts/build_and_run.sh --stub   # demo transport, auto-connects X-T4
+```
+
+The script installs the SDK first if needed, builds with `xcodebuild`, closes any already-running app instance, and opens the newly built app. Use `--release` for a Release build, `--verbose` for full `xcodebuild` output, or `--help` for options.
+
+You can also open `FujiRecipeStudio.xcodeproj` in Xcode and run the `FujiRecipeStudio` scheme, or build from the command line:
 
 ```bash
 xcodebuild build \

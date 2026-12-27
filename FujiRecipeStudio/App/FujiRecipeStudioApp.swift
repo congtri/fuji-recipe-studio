@@ -10,6 +10,7 @@ struct FujiRecipeStudioApp: App {
                 .environment(appState)
                 .preferredColorScheme(.light)
         }
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
         .commands {
             AppCommands(appState: appState)

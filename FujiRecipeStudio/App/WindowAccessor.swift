@@ -34,6 +34,7 @@ struct WindowAccessor: NSViewRepresentable {
             if observedWindow === window { return }
             observedWindow = window
 
+            window.styleMask.insert(.fullSizeContentView)
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.backgroundColor = NSColor(calibratedWhite: 1.0, alpha: 1.0)
