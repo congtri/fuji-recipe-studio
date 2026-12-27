@@ -63,25 +63,71 @@ COLORS = {
     "warning": "B7791F",
 }
 
-write_json(ASSETS / "Contents.json", {"info": {"author": "xcode", "version": 1}})
+# Dark appearance variants for every color token.
+DARK_COLORS = {
+    "bg.app": "121418",
+    "bg.panel": "1E2127",
+    "bg.panelFooter": "1A1D23",
+    "bg.sidebar": "181B21",
+    "bg.sidebarSelected": "2C323C",
+    "bg.sidebarHover": "22262E",
+    "line": "353A44",
+    "line.soft": "292D35",
+    "text.primary": "EDF0F5",
+    "text.secondary": "A3ABB8",
+    "text.tertiary": "7B8391",
+    "accent": "D96C4E",
+    "accent.soft": "3A2620",
+    "accent.border": "704436",
+    "success": "4CC38A",
+    "success.bg": "1B2E26",
+    "success.border": "2D5644",
+    "dot.connected": "45C98E",
+    "control.bg": "252932",
+    "dark.button": "363D48",
+    "wb.frame": "0F1115",
+    "wb.frameBorder": "3B424E",
+    "sidebar.text": "E8EAF0",
+    "sidebar.secondary": "9DA4B0",
+    "sidebar.section": "858D9A",
+    "sidebar.iconSelected": "F08A6D",
+    "sidebar.note": "7A8392",
+    "selected.ring": "5C3328",
+    "underline": "4C5360",
+    "button.bordered.text": "D8DDE5",
+    "danger": "F06565",
+    "warning": "E2A63D",
+}
 
-for name, hex_color in COLORS.items():
+
+def color_components(hex_color):
     r, g, b = (int(hex_color[i:i + 2], 16) / 255 for i in (0, 2, 4))
-    color_dir = ASSETS / f"{name}.colorset"
-    color_dir.mkdir(exist_ok=True)
-    comps = {
+    return {
         "alpha": "1.000",
         "red": f"{r:.3f}",
         "green": f"{g:.3f}",
         "blue": f"{b:.3f}",
     }
+
+
+def color_entry(hex_color, dark=False):
+    entry = {"idiom": "universal"}
+    if dark:
+        entry["appearances"] = [{"appearance": "luminosity", "value": "dark"}]
+    entry["color"] = {"color-space": "srgb", "components": color_components(hex_color)}
+    return entry
+
+
+write_json(ASSETS / "Contents.json", {"info": {"author": "xcode", "version": 1}})
+
+for name, hex_color in COLORS.items():
+    color_dir = ASSETS / f"{name}.colorset"
+    color_dir.mkdir(exist_ok=True)
+    entries = [color_entry(hex_color)]
+    if name in DARK_COLORS:
+        entries.append(color_entry(DARK_COLORS[name], dark=True))
     contents = {
-        "colors": [
-            {
-                "idiom": "universal",
-                "color": {"color-space": "srgb", "components": comps},
-            }
-        ],
+        "colors": entries,
         "info": {"author": "xcode", "version": 1},
     }
     write_json(color_dir / "Contents.json", contents)

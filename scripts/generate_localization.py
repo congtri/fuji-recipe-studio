@@ -409,6 +409,10 @@ T = {
         "Dùng khi khởi động nếu chưa chọn hồ sơ",
     ),
     "settings.camera.title": ("Camera", "Máy ảnh"),
+    "settings.appearance.dark": ("Dark", "Tối"),
+    "settings.appearance.light": ("Light", "Sáng"),
+    "settings.appearance.system": ("System", "Hệ thống"),
+    "settings.general.appearance": ("Appearance", "Giao diện"),
     "settings.general.language": ("Language", "Ngôn ngữ"),
     "settings.general.saveOnLeave": (
         "Save recipe when leaving the editor",

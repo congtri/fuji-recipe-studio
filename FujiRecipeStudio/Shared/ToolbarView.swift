@@ -41,14 +41,28 @@ private struct WindowDragView: NSViewRepresentable {
 
         override init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
-            wantsLayer = true
-            layer?.backgroundColor = NSColor.white.cgColor
+            configureBackground()
         }
 
         required init?(coder: NSCoder) {
             super.init(coder: coder)
+            configureBackground()
+        }
+
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            applyBackground()
+        }
+
+        private func configureBackground() {
             wantsLayer = true
-            layer?.backgroundColor = NSColor.white.cgColor
+            applyBackground()
+        }
+
+        private func applyBackground() {
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                layer?.backgroundColor = NSColor.token("bg.panel").cgColor
+            }
         }
 
         override func mouseDown(with event: NSEvent) {

@@ -267,7 +267,7 @@ struct WBShiftPadStage: View {
     private func label(_ text: String) -> some View {
         Text(verbatim: text)
             .font(.system(size: 10, weight: .heavy))
-            .foregroundStyle(Color(hex: 0x606976))
+            .foregroundStyle(Color.textSecondary)
             .fixedSize()
             .allowsHitTesting(false)
             .accessibilityHidden(true)

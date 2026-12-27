@@ -178,6 +178,7 @@ final class PersistenceTests: XCTestCase {
     func testAppSettingsDecodingFallsBackForUnknownEnums() throws {
         let json = """
         {
+          "appearance": "neon",
           "language": "klingon",
           "showTooltips": false,
           "saveOnLeaveEditor": true,
@@ -189,6 +190,7 @@ final class PersistenceTests: XCTestCase {
         }
         """
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
+        XCTAssertEqual(settings.appearance, .system)
         XCTAssertEqual(settings.language, .system)
         XCTAssertEqual(settings.defaultGeneration, .gen4)
         XCTAssertEqual(settings.previewQuality, .fast)

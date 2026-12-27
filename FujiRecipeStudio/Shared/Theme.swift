@@ -44,6 +44,11 @@ extension NSColor {
         let b = CGFloat(hex & 0xFF) / 255
         self.init(srgbRed: r, green: g, blue: b, alpha: alpha)
     }
+
+    /// Dynamic catalog color (light/dark variants) for AppKit views.
+    static func token(_ name: String) -> NSColor {
+        NSColor(named: NSColor.Name(name)) ?? .windowBackgroundColor
+    }
 }
 
 // MARK: - Typography

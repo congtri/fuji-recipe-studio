@@ -31,7 +31,7 @@ struct RootView: View {
             WindowAccessor { window in
                 window.titleVisibility = .hidden
                 window.titlebarAppearsTransparent = true
-                window.backgroundColor = NSColor(calibratedWhite: 1.0, alpha: 1.0)
+                window.backgroundColor = NSColor.token("bg.app")
                 if let undoManager = window.undoManager {
                     appState.attachUndoManager(undoManager)
                 }

@@ -13,11 +13,19 @@ struct FujiRecipeStudioApp: App {
 
     @State private var appState = AppState(autoConnect: !FujiRecipeStudioApp.isUnitTestHost)
 
+    private var preferredColorScheme: ColorScheme? {
+        switch appState.settings.appearance {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(appState)
-                .preferredColorScheme(.light)
+                .preferredColorScheme(preferredColorScheme)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)

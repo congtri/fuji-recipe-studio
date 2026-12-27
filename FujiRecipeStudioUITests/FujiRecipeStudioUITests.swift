@@ -503,7 +503,27 @@ final class FujiRecipeStudioUITests: XCTestCase {
         XCTAssertTrue(waitUntil(timeout: 5) { button.isEnabled })
     }
 
-    // MARK: - 9. Settings: language applies after restart
+    // MARK: - 9. Settings: appearance and language
+
+    func testAppearanceSettingSelectsDarkMode() {
+        element("sidebar.settings").click()
+        waitForText("toolbar.screenTitle", equals: "Settings")
+        let picker = element("settings.appearance")
+        waitFor(picker)
+        XCTAssertEqual(picker.value as? String, "System")
+
+        clickMenuOption(identifier: "settings.appearance", optionTitle: "Dark")
+        XCTAssertTrue(
+            waitUntil { (picker.value as? String) == "Dark" },
+            "Appearance picker should show Dark, got '\(String(describing: picker.value))'"
+        )
+
+        clickMenuOption(identifier: "settings.appearance", optionTitle: "Light")
+        XCTAssertTrue(
+            waitUntil { (picker.value as? String) == "Light" },
+            "Appearance picker should show Light, got '\(String(describing: picker.value))'"
+        )
+    }
 
     func testLanguageChangeTakesEffectAfterRelaunch() {
         element("sidebar.settings").click()

@@ -39,6 +39,31 @@ private struct GeneralSettingsPanel: View {
     let compact: Bool
     @Environment(AppState.self) private var appState
 
+    private var appearanceOptions: [PopUpOption] {
+        [AppAppearance.system, .light, .dark].map { appearance in
+            PopUpOption(id: appearance.rawValue, title: appearanceTitle(appearance))
+        }
+    }
+
+    private func appearanceTitle(_ appearance: AppAppearance) -> String {
+        switch appearance {
+        case .system: return L("settings.appearance.system")
+        case .light: return L("settings.appearance.light")
+        case .dark: return L("settings.appearance.dark")
+        }
+    }
+
+    private var appearanceBinding: Binding<String> {
+        Binding(
+            get: { appState.settings.appearance.rawValue },
+            set: { raw in
+                if let appearance = AppAppearance(rawValue: raw) {
+                    appState.setAppearance(appearance)
+                }
+            }
+        )
+    }
+
     private var languageOptions: [PopUpOption] {
         [AppLanguage.system, .english, .vietnamese].map { language in
             PopUpOption(id: language.rawValue, title: languageTitle(language))
@@ -71,6 +96,16 @@ private struct GeneralSettingsPanel: View {
             contentPadding: EdgeInsets(top: compact ? 2 : 4, leading: 17, bottom: 8, trailing: 17)
         ) {
             VStack(spacing: 0) {
+                SettingsRow(title: L("settings.general.appearance"), compact: compact) {
+                    PopUpPicker(
+                        options: appearanceOptions,
+                        selection: appearanceBinding,
+                        height: 28,
+                        accessibilityLabel: L("settings.general.appearance"),
+                        accessibilityIdentifier: "settings.appearance"
+                    )
+                    .frame(width: 140)
+                }
                 SettingsRow(title: L("settings.general.language"), compact: compact) {
                     HStack(spacing: 8) {
                         Text(L("settings.restartNote"))

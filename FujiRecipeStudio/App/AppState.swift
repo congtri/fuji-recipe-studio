@@ -1549,6 +1549,11 @@ final class AppState {
 
     // MARK: Settings
 
+    func setAppearance(_ appearance: AppAppearance) {
+        settings.appearance = appearance
+        scheduleSaveSettings()
+    }
+
     func setLanguage(_ language: AppLanguage) {
         settings.language = language
         scheduleSaveSettings()

@@ -582,6 +582,7 @@ final class AppStateTests: XCTestCase {
 
     func testSettingsSettersPersistToStore() {
         let (state, directory) = makeState()
+        state.setAppearance(.dark)
         state.setLanguage(.vietnamese)
         state.setShowTooltips(false)
         state.setSaveOnLeaveEditor(true)
@@ -591,6 +592,7 @@ final class AppStateTests: XCTestCase {
         state.setPreviewQuality(.accurate)
         state.setShowGrainInPreview(false)
 
+        XCTAssertEqual(state.settings.appearance, .dark)
         XCTAssertEqual(state.settings.language, .vietnamese)
         XCTAssertEqual(state.settings.defaultGeneration, .gen5)
         XCTAssertEqual(state.settings.previewQuality, .accurate)

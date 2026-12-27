@@ -13,7 +13,14 @@ enum PreviewQuality: String, Codable, CaseIterable, Identifiable, Sendable {
     var id: String { rawValue }
 }
 
+enum AppAppearance: String, Codable, CaseIterable, Identifiable, Sendable {
+    case system, light, dark
+
+    var id: String { rawValue }
+}
+
 struct AppSettings: Codable, Equatable, Sendable {
+    var appearance: AppAppearance = .system
     var language: AppLanguage = .system
     var showTooltips: Bool = true
     var saveOnLeaveEditor: Bool = false
@@ -28,13 +35,14 @@ struct AppSettings: Codable, Equatable, Sendable {
     init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case language, showTooltips, saveOnLeaveEditor, defaultGeneration,
+        case appearance, language, showTooltips, saveOnLeaveEditor, defaultGeneration,
              confirmOverwriteSlot, autoSelectProfileOnConnect, previewQuality, showGrainInPreview
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = AppSettings()
+        appearance = (try? c.decode(AppAppearance.self, forKey: .appearance)) ?? d.appearance
         language = (try? c.decode(AppLanguage.self, forKey: .language)) ?? d.language
         showTooltips = (try? c.decode(Bool.self, forKey: .showTooltips)) ?? d.showTooltips
         saveOnLeaveEditor = (try? c.decode(Bool.self, forKey: .saveOnLeaveEditor)) ?? d.saveOnLeaveEditor
