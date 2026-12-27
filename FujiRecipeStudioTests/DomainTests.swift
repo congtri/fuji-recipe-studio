@@ -133,6 +133,11 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(tallRegular.leading, 16)
         XCTAssertEqual(tallRegular.bottom, 12)
         XCTAssertEqual(tallRegular.trailing, 16)
+
+        // Panel height = pad stage (pad + 44) + body padding.
+        XCTAssertEqual(WBShiftPanelLayout.panelHeight(windowHeight: 800, compact: true), 226, accuracy: 0.001)
+        XCTAssertEqual(WBShiftPanelLayout.panelHeight(windowHeight: 900, compact: true), 256, accuracy: 0.001)
+        XCTAssertEqual(WBShiftPanelLayout.panelHeight(windowHeight: 1080, compact: false), 284, accuracy: 0.001)
     }
 
     // MARK: Editor layout (implementation spec section 15)

@@ -31,14 +31,20 @@ struct RecipeEditorView: View {
             let columns = RecipeEditorLayout.widths(innerWidth: innerWidth, gap: gap)
             let leftWidth = columns.left
             let rightWidth = columns.right
-            let halfHeight = max(0, (columnHeight - gap) / 2)
+            // The WB Shift panel is only as tall as its pad stage + body
+            // padding; the Image preview takes all remaining left-column height.
+            let wbHeight = WBShiftPanelLayout.panelHeight(
+                windowHeight: appState.windowSize.height,
+                compact: compact
+            )
+            let previewHeight = max(0, columnHeight - gap - wbHeight)
 
             HStack(alignment: .top, spacing: gap) {
                 VStack(spacing: gap) {
                     PreviewPanel(compact: compact)
-                        .frame(width: leftWidth, height: halfHeight)
+                        .frame(width: leftWidth, height: previewHeight)
                     WBShiftPanel(compact: compact)
-                        .frame(width: leftWidth, height: halfHeight)
+                        .frame(width: leftWidth, height: wbHeight)
                 }
                 RecipeSettingsPanel(compact: compact, panelWidth: rightWidth)
                     .frame(width: rightWidth, height: columnHeight)
@@ -67,6 +73,13 @@ enum WBShiftPanelLayout {
         return isShortWindow(height: height)
             ? min(200, clamped * 0.20)
             : min(220, clamped * 0.22)
+    }
+
+    /// Panel height: pad stage (`padSize + 44 pt` for the axis labels) plus the
+    /// body padding. The Image preview panel takes the rest of the left column.
+    static func panelHeight(windowHeight height: CGFloat, compact: Bool) -> CGFloat {
+        let padding = bodyPadding(windowHeight: height, compact: compact)
+        return padSize(windowHeight: height) + 44 + padding.top + padding.bottom
     }
 
     /// Windows shorter than 860 pt use 10 pt top, 16 pt sides and 12 pt bottom.
@@ -104,36 +117,39 @@ private struct WBShiftPanel: View {
         let readout = ParameterFormatter.wbShiftReadout(r: params.wbShiftR, b: params.wbShiftB)
         let padSupported = appState.isSupported(.wbShift)
 
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    TooltipLabel(
-                        text: L("param.wbShift.label"),
-                        tooltipKey: "tooltip.wbShift",
-                        font: .panelTitle
-                    )
-                    Text(L("editor.wb.hint"))
-                        .font(.panelHint)
-                        .foregroundStyle(Color.textSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                }
-                Spacer(minLength: 8)
-                Text(readout)
-                    .font(.system(size: 12, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(padSupported ? Color.accent : Color.textTertiary)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .accessibilityIdentifier("editor.wbReadout")
-            }
-            .padding(.horizontal, 17)
-            .padding(.vertical, compact ? 11 : 15)
+        // Two columns: the WB Shift pad on the left, and the WB Shift heading,
+        // readout, White Balance picker and notes on the right.
+        HStack(alignment: .center, spacing: compact ? 12 : 14) {
+            WBShiftPadStage(size: padSize)
+                .opacity(padSupported ? 1 : 0.38)
+                .allowsHitTesting(padSupported)
 
             VStack(alignment: .leading, spacing: compact ? 8 : 10) {
-                ParameterPickerView(key: .whiteBalance)
-                HStack(alignment: .center, spacing: 14) {
-                    WBShiftPadStage(size: padSize)
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        TooltipLabel(
+                            text: L("param.wbShift.label"),
+                            tooltipKey: "tooltip.wbShift",
+                            font: .panelTitle
+                        )
+                        Text(L("editor.wb.hint"))
+                            .font(.panelHint)
+                            .foregroundStyle(Color.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+                    Spacer(minLength: 8)
+                    Text(readout)
+                        .font(.system(size: 12, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(padSupported ? Color.accent : Color.textTertiary)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .accessibilityIdentifier("editor.wbReadout")
+                }
+
+                VStack(alignment: .leading, spacing: compact ? 8 : 10) {
+                    ParameterPickerView(key: .whiteBalance)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(L("wb.note.vertical"))
                         Text(L("wb.note.horizontal"))
@@ -146,13 +162,13 @@ private struct WBShiftPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 .opacity(padSupported ? 1 : 0.38)
                 .allowsHitTesting(padSupported)
             }
-            .padding(bodyPadding)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(bodyPadding)
         .background(Color.bgPanel)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(

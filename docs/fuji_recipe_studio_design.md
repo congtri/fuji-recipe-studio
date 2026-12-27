@@ -179,9 +179,9 @@ A square 2D control drawn on a stage. Pad side length: `min(220 pt, 22% of windo
 - **Labels:** sit outside the pad frame in the 22 pt stage margin; they are never drawn inside the pad. Top: `B`. Bottom: `Y`. Left: `C`. Right: `R`. Style: 10 pt, weight heavy (800), colour `#606976`, horizontally or vertically centred on the pad's edge midpoints (top/bottom centred on the pad's centre line, left/right centred on its horizontal centre line).
 - **Interaction:** pointer down anywhere in the pad selects the nearest grid dot and starts a drag; each move updates the values; release ends the drag. Clicking anywhere inside the pad selects the nearest dot. Keyboard, when the pad has focus: arrow keys move by 1 step; Shift + arrow moves by 3 steps; values clamp at −9 and +9. See implementation spec section 8.
 - **Focus ring:** a 2 pt white ring with a 2 pt accent (`#C65B3E`) outer ring.
-- **Readout:** the header shows `R: +3   B: −4` beside the WB Shift title, following the sign rules in implementation spec section 8.2.
+- **Readout:** the WB Shift panel's right-column heading shows `R: +3   B: −4` beside the WB Shift title, following the sign rules in implementation spec section 8.2.
 - **Accessibility:** the pad has the role of an adjustable control; VoiceOver announces the R and B values; increment and decrement actions adjust each axis.
-- **Side notes:** a column of plain-text notes in 10 pt secondary beside the pad:
+- **Side notes:** a block of plain-text notes in 10 pt secondary below the White Balance dropdown in the right column beside the pad:
   - "Blue ↔ Yellow on the vertical axis"
   - "Cyan ↔ Red on the horizontal axis"
   - "Click any point in the pad, or use the arrow keys."
@@ -268,17 +268,18 @@ Disabled: 40% opacity.
 Every screen below applies the shared `Spacing.area` token (section 2.2) as the outer padding of its content area on all four sides and as the gap between panels/cards in both directions. Values inside panels are unchanged.
 
 ### 5.1 Recipe Editor
-Layout: horizontal split. Left column: preview on top, WB Shift at the bottom, each taking half the column height. Right column: recipe settings.
+Layout: horizontal split. Left column: Image preview on top and WB Shift at the bottom; WB Shift is only as tall as its pad stage plus body padding, and Image preview takes all remaining column height. Right column: recipe settings, unchanged full column height.
 
 The gap between the left and right columns and the gap between the preview and WB Shift panels are both `Spacing.area` (10 pt at windows ≥1440 pt wide, 8 pt below). The Recipe settings column is 30% narrower than the original concept layout, and the left column is wider by the same amount. Widths are computed from `available = innerWidth − gap` where `gap = Spacing.area`: `baseLeft = min(max(400, available × 0.44), 640)`, `baseRight = available − baseLeft`, then `right = baseRight × 0.70` and `left = available − right`. The camera model dropdown in the recipe settings header is 228 pt in wide columns, 186 pt when the column is 430–599 pt wide, and 158 pt below 430 pt; the hint wraps up to three lines in this panel so it is never truncated.
 
 **Left column**
-- Top half: Image Preview panel (section 4.6), header with title "Image preview", hint "Preview is illustrative · rendering may differ from camera JPEG" in Live mode (replaced by "Reference image · shows the final result for this recipe" in Reference mode), and trailing controls: Live | Reference sliding toggle and a "Change photo" bordered button.
-- Bottom half: WB Shift panel.
-  - Header: title "WB Shift (R / B)" (with explanation tooltip), hint "Adjust warm/cool color", and the current values on the right, formatted as "R: +3   B: −4".
-  - Body, top to bottom:
-    1. "White Balance" dropdown with the current value on the right of its label.
-    2. Row: WB Shift pad on the left, explanatory text column on the right, vertically centered.
+- Image Preview panel (section 4.6), taking all left-column height except the WB Shift panel and the 8/10 pt gap. Header has title "Image preview", hint "Preview is illustrative · rendering may differ from camera JPEG" in Live mode (replaced by "Reference image · shows the final result for this recipe" in Reference mode), and trailing controls: Live | Reference sliding toggle and a "Change photo" bordered button.
+- WB Shift panel, content-height driven: `panelHeight = padSize + 44 pt stage margins + bodyPadding.top + bodyPadding.bottom`. Its body is two columns, vertically centered:
+  1. Left column: WB Shift pad stage (section 4.5).
+  2. Right column, top to bottom:
+     - Heading row: title "WB Shift (R / B)" (with explanation tooltip), hint "Adjust warm/cool color", and the current values on the right, formatted as "R: +3   B: −4".
+     - "White Balance" dropdown with the current value on the right of its label.
+     - The explanatory notes column from section 4.5.
 
 **Right column: Recipe settings**
 - Header: title "Recipe settings", hint "Select a camera model to show supported settings", a camera model dropdown on the right, and a "•••" button (reserved for future actions).
