@@ -140,6 +140,11 @@ final class AppState {
     var selectedProfileID: UUID?
     var settings: AppSettings = .default
 
+    // Camera profile backup
+    var backingUpProfileID: UUID?
+    var profileBackupStatus: String?
+    var profileBackupStatusIsError: Bool = false
+
     // Transfer
     var transferStatus: String?
     var transferStatusIsError: Bool = false
@@ -394,6 +399,26 @@ final class AppState {
     /// Whether the current recipe can be written without validation errors.
     var hasValidWritePlan: Bool {
         (try? RecipeWriter.plan(for: currentRecipe, generation: editorGeneration)) != nil
+    }
+
+    /// Recipe currently stored in the selected camera slot (C1–C7), or nil
+    /// when the slot is empty.
+    var selectedSlotRecipe: SlotRecipe? {
+        guard slots.indices.contains(selectedSlotIndex) else { return nil }
+        return slots[selectedSlotIndex].recipe
+    }
+
+    /// Display plan for the recipe currently stored in the selected slot.
+    /// Uses the connected camera's generation when available so unsupported
+    /// settings are omitted consistently with the camera.
+    var selectedSlotPlan: WritePlan? {
+        guard let recipe = selectedSlotRecipe else { return nil }
+        let generation = connectedModel?.generation ?? editorGeneration
+        return try? RecipeWriter.plan(
+            parameters: recipe.parameters,
+            filmSimulation: recipe.filmSimulation,
+            generation: generation
+        )
     }
 
     /// Local file URL of the current recipe's reference image, when set.
@@ -1373,6 +1398,10 @@ final class AppState {
 
     func selectProfile(_ id: UUID) {
         guard profiles.contains(where: { $0.id == id }) else { return }
+        if selectedProfileID != id {
+            profileBackupStatus = nil
+            profileBackupStatusIsError = false
+        }
         selectedProfileID = id
     }
 
@@ -1381,8 +1410,82 @@ final class AppState {
         let profile = CameraProfile(name: L("profiles.newName"), model: .xt4, firmwareVersion: "", isDefault: profiles.isEmpty)
         profiles.append(profile)
         selectedProfileID = profile.id
+        profileBackupStatus = nil
+        profileBackupStatusIsError = false
         scheduleSaveProfiles()
         return profile
+    }
+
+    /// Whether the selected profile can receive a complete camera settings
+    /// backup right now: a matching camera model must be connected and no
+    /// other backup may be in progress.
+    func canBackupProfile(_ profile: CameraProfile) -> Bool {
+        guard backingUpProfileID == nil, let connected = connectedModel else { return false }
+        return profile.model == connected
+    }
+
+    /// Downloads the complete camera settings backup and stores it with the
+    /// given profile. Read-only for the camera: no setting is changed.
+    func backupSettingsToProfile(_ profileID: UUID) {
+        guard backingUpProfileID == nil else { return }
+        guard let profile = profiles.first(where: { $0.id == profileID }) else { return }
+        guard let connected = connectedModel else {
+            profileBackupStatus = L("profiles.backup.notConnected")
+            profileBackupStatusIsError = true
+            return
+        }
+        guard profile.model == connected else {
+            profileBackupStatus = LF("profiles.backup.modelMismatch", profile.model.displayName, connected.displayName)
+            profileBackupStatusIsError = true
+            return
+        }
+
+        backingUpProfileID = profileID
+        profileBackupStatus = L("profiles.backup.inProgress")
+        profileBackupStatusIsError = false
+        let transport = self.transport
+        let store = self.store
+        Task { [weak self] in
+            do {
+                let data = try await transport.backupAllSettings()
+                guard Self.isValidCameraBackup(data) else {
+                    throw CameraTransportError.backupFailed(L("profiles.backup.invalid"))
+                }
+                guard store.saveProfileBackup(data: data, profileID: profileID) else {
+                    throw CameraTransportError.backupFailed(L("profiles.backup.saveFailed"))
+                }
+                guard let self else { return }
+                guard let index = self.profiles.firstIndex(where: { $0.id == profileID }) else {
+                    store.deleteProfileBackup(profileID: profileID)
+                    if self.backingUpProfileID == profileID {
+                        self.backingUpProfileID = nil
+                    }
+                    return
+                }
+                // Whole seconds so the ISO-8601 persistence round-trip is exact.
+                let createdAt = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
+                let info = CameraBackupInfo(
+                    createdAt: createdAt,
+                    byteCount: data.count,
+                    sha256: ChecksumService.hexDigest(data),
+                    cameraModel: connected
+                )
+                self.profiles[index].backup = info
+                self.backingUpProfileID = nil
+                self.profileBackupStatus = info.summary
+                self.profileBackupStatusIsError = false
+                self.scheduleSaveProfiles()
+            } catch {
+                guard let self else { return }
+                self.backingUpProfileID = nil
+                self.profileBackupStatus = Self.message(for: error)
+                self.profileBackupStatusIsError = true
+            }
+        }
+    }
+
+    static func isValidCameraBackup(_ data: Data) -> Bool {
+        data.count >= 24 && data.starts(with: Data("FUJIFILMX-BACKUP".utf8))
     }
 
     @discardableResult
@@ -1431,11 +1534,14 @@ final class AppState {
             return false
         }
         let removed = profiles.remove(at: index)
+        store.deleteProfileBackup(profileID: id)
         if removed.isDefault, !profiles.isEmpty {
             profiles[0].isDefault = true
         }
         if selectedProfileID == id {
             selectedProfileID = profiles.first?.id
+            profileBackupStatus = nil
+            profileBackupStatusIsError = false
         }
         scheduleSaveProfiles()
         return true
@@ -1579,10 +1685,17 @@ final class AppState {
     }
 
     private func handleConnectionState(_ state: CameraConnectionState) {
+        if connectionState != state {
+            profileBackupStatus = nil
+            profileBackupStatusIsError = false
+        }
         connectionState = state
         if case .connected(let model) = state, settings.autoSelectProfileOnConnect {
-            if let match = profiles.first(where: { $0.model == model }) ?? profiles.first(where: { $0.isDefault }) ?? profiles.first {
+            if let match = profiles.first(where: { $0.model == model }) ?? profiles.first(where: { $0.isDefault }) ?? profiles.first,
+               selectedProfileID != match.id {
                 selectedProfileID = match.id
+                profileBackupStatus = nil
+                profileBackupStatusIsError = false
             }
         }
     }

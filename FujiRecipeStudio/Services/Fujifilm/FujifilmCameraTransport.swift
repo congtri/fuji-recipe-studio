@@ -437,6 +437,26 @@ actor FujifilmCameraTransport: CameraTransport {
         return settings
     }
 
+    // MARK: Complete camera settings backup
+
+    /// Downloads the camera's complete settings backup blob
+    /// (`FUJIFILMX-BACKUP...`) through the SDK. Read-only: no camera setting
+    /// is changed.
+    func backupAllSettings() async throws -> Data {
+        guard let session else { throw CameraTransportError.notConnected }
+        do {
+            return try await session.backupSettings()
+        } catch let error as FujifilmSDKError {
+            if error.isConnectionLost {
+                await dropSession(session)
+                throw CameraTransportError.backupFailed(L("error.cameraDisconnected"))
+            }
+            throw CameraTransportError.backupFailed(error.errorDescription ?? error.localizedDescription)
+        } catch {
+            throw CameraTransportError.backupFailed(error.localizedDescription)
+        }
+    }
+
     // MARK: Writing
 
     @discardableResult
@@ -449,6 +469,22 @@ actor FujifilmCameraTransport: CameraTransport {
             filmSimulation: recipe.filmSimulation,
             generation: model.generation
         )
+
+        // In USB RAW CONV./BACKUP RESTORE mode (and on bodies such as the
+        // X-T4), mode switching is unavailable. Write the stored slot block
+        // through XSDK_SetCustomSettingParameter instead.
+        do {
+            _ = try await session.currentMode()
+        } catch let error as FujifilmSDKError where error.isOptionalReadUnsupported {
+            return try await writeStoredCustomSlot(recipe, plan: plan, index: index, session: session)
+        } catch let error as FujifilmSDKError where error.isConnectionLost {
+            await dropSession(session)
+            throw Self.writeError(from: error)
+        } catch {
+            await handleWriteFailure(error, session: session)
+            throw Self.writeError(from: error)
+        }
+
         let commands = FujifilmSDKPlanner.commands(for: plan)
         let covered = Set(commands.flatMap(\.entryKeys))
         var written: [WriteEntryKey] = []
@@ -505,6 +541,209 @@ actor FujifilmCameraTransport: CameraTransport {
             }
         }
 
+        return CameraWriteResult(writtenEntryKeys: written, skippedEntryKeys: skipped)
+    }
+
+    /// Writes a recipe into one stored custom slot using the SDK's
+    /// `XSDK_SetCustomSettingParameter` (USB RAW CONV./BACKUP RESTORE mode).
+    /// Existing raw values are preserved for fields the recipe does not set.
+    private func writeStoredCustomSlot(
+        _ recipe: SlotRecipe,
+        plan: WritePlan,
+        index: Int,
+        session: any FujifilmCameraSession
+    ) async throws -> CameraWriteResult {
+        let slot = index + 1
+        let base = FujifilmSDK.CustomSetting.firstPropertyCode
+        let count = FujifilmSDK.CustomSetting.propertyCount
+
+        let existing: FujifilmCustomSetting
+        do {
+            existing = try await session.customSetting(slot: slot)
+        } catch let error as FujifilmSDKError where error.isConnectionLost {
+            await dropSession(session)
+            throw Self.writeError(from: error)
+        } catch {
+            throw Self.writeError(from: error)
+        }
+
+        var existingValues = existing.values.map { $0 ?? 0 }
+        if existingValues.count < count {
+            existingValues.append(contentsOf: Array(repeating: 0, count: count - existingValues.count))
+        }
+        var values = existingValues
+        let entries = Set(plan.entries.map(\.key))
+        let p = plan.sanitizedParameters
+
+        func setValue(_ code: Int, _ value: Int) {
+            let offset = code - base
+            guard values.indices.contains(offset) else { return }
+            values[offset] = value
+        }
+
+        if entries.contains(.parameter(.filmSimulation)) {
+            setValue(
+                FujifilmSDK.CustomSetting.filmSimulation,
+                FujifilmSDKMapping.filmSimulationCode(plan.writtenFilmSimulation)
+            )
+        }
+        if entries.contains(.parameter(.whiteBalance)) {
+            setValue(FujifilmSDK.CustomSetting.whiteBalance, FujifilmSDKMapping.whiteBalanceCode(p.whiteBalance))
+        }
+        if entries.contains(.parameter(.dynamicRange)) {
+            setValue(FujifilmSDK.CustomSetting.dynamicRange, FujifilmSDKMapping.dynamicRangeCode(p.dynamicRange))
+        }
+        if entries.contains(.parameter(.dRangePriority)) {
+            setValue(FujifilmSDK.CustomSetting.dRangePriority, FujifilmSDKMapping.dRangePriorityCode(p.dRangePriority))
+        }
+        if entries.contains(.parameter(.highlight)) {
+            setValue(FujifilmSDK.CustomSetting.highlight, FujifilmSDKMapping.highlightShadowCode(p.highlight))
+        }
+        if entries.contains(.parameter(.shadow)) {
+            setValue(FujifilmSDK.CustomSetting.shadow, FujifilmSDKMapping.highlightShadowCode(p.shadow))
+        }
+        if entries.contains(.parameter(.color)) {
+            setValue(FujifilmSDK.CustomSetting.color, FujifilmSDKMapping.scaledIntCode(p.color))
+        }
+        if entries.contains(.parameter(.sharpness)) {
+            setValue(FujifilmSDK.CustomSetting.sharpness, FujifilmSDKMapping.scaledIntCode(p.sharpness))
+        }
+        if entries.contains(.parameter(.clarity)) {
+            setValue(FujifilmSDK.CustomSetting.clarity, FujifilmSDKMapping.scaledIntCode(p.clarity))
+        }
+        if entries.contains(.parameter(.highISONR)) {
+            setValue(FujifilmSDK.CustomSetting.highISONR, FujifilmSDKMapping.highISONRCode(p.highISONR))
+        }
+        if entries.contains(.parameter(.monochromaticWC)) || entries.contains(.parameter(.monochromaticMG)) {
+            setValue(FujifilmSDK.CustomSetting.monochromaticWC, FujifilmSDKMapping.scaledIntCode(p.monochromaticWC))
+            setValue(FujifilmSDK.CustomSetting.monochromaticMG, FujifilmSDKMapping.scaledIntCode(p.monochromaticMG))
+        }
+        if entries.contains(.parameter(.colorChromeEffect)) {
+            setValue(FujifilmSDK.CustomSetting.colorChromeEffect, FujifilmSDKMapping.strengthCode(p.colorChromeEffect))
+        }
+        if entries.contains(.parameter(.colorChromeFXBlue)) {
+            setValue(FujifilmSDK.CustomSetting.colorChromeFXBlue, FujifilmSDKMapping.strengthCode(p.colorChromeFXBlue))
+        }
+        if entries.contains(.parameter(.grainRoughness)) || entries.contains(.parameter(.grainSize)) {
+            setValue(
+                FujifilmSDK.CustomSetting.grainEffect,
+                FujifilmSDKMapping.grainEffectCode(roughness: p.grainRoughness, size: p.grainSize)
+            )
+        }
+        if entries.contains(.parameter(.smoothSkin)) {
+            setValue(FujifilmSDK.CustomSetting.smoothSkinEffect, FujifilmSDKMapping.strengthCode(p.smoothSkin))
+        }
+        if entries.contains(.wbShiftR) || entries.contains(.wbShiftB) {
+            setValue(FujifilmSDK.CustomSetting.wbShiftR, p.wbShiftR)
+            setValue(FujifilmSDK.CustomSetting.wbShiftB, p.wbShiftB)
+        }
+
+        // SDK writes properties in fixed order (D190 before D191). If the slot
+        // currently has D-Range Priority enabled and the new recipe turns it
+        // off, clear priority first so the camera accepts the new DR/tones.
+        let priorityOffset = FujifilmSDK.CustomSetting.dRangePriority - base
+        if existingValues[priorityOffset] != 0, values[priorityOffset] == 0 {
+            var clearing = existingValues
+            clearing[priorityOffset] = 0
+            do {
+                _ = try await session.setCustomSetting(slot: slot, name: existing.name, values: clearing)
+            } catch let error as FujifilmSDKError where error.isConnectionLost {
+                await dropSession(session)
+                throw Self.writeError(from: error)
+            } catch {
+                throw Self.writeError(from: error)
+            }
+        }
+
+        let cameraName = String(recipe.name.prefix(25))
+        let verified: FujifilmCustomSetting
+        do {
+            _ = try await session.setCustomSetting(slot: slot, name: cameraName, values: values)
+            verified = try await session.customSetting(slot: slot)
+        } catch let error as FujifilmSDKError where error.isConnectionLost {
+            await dropSession(session)
+            throw Self.writeError(from: error)
+        } catch {
+            throw Self.writeError(from: error)
+        }
+
+        return Self.verifyStoredWrite(plan: plan, expected: values, actual: verified)
+    }
+
+    private static func verifyStoredWrite(
+        plan: WritePlan,
+        expected: [Int],
+        actual: FujifilmCustomSetting
+    ) -> CameraWriteResult {
+        let base = FujifilmSDK.CustomSetting.firstPropertyCode
+        func want(_ code: Int) -> Int {
+            let offset = code - base
+            return expected.indices.contains(offset) ? expected[offset] : 0
+        }
+        func got(_ code: Int) -> Int? {
+            FujifilmSDK.CustomSetting.value(in: actual.values, for: code)
+        }
+        func matches(_ code: Int) -> Bool {
+            got(code) == want(code)
+        }
+
+        var written: [WriteEntryKey] = []
+        var skipped: [WriteEntryKey] = []
+        for entry in plan.entries {
+            let ok: Bool
+            switch entry.key {
+            case .parameter(.filmSimulation):
+                ok = matches(FujifilmSDK.CustomSetting.filmSimulation)
+            case .parameter(.whiteBalance):
+                ok = matches(FujifilmSDK.CustomSetting.whiteBalance)
+            case .parameter(.dynamicRange):
+                ok = matches(FujifilmSDK.CustomSetting.dynamicRange)
+            case .parameter(.dRangePriority):
+                ok = matches(FujifilmSDK.CustomSetting.dRangePriority)
+            case .parameter(.highlight):
+                ok = matches(FujifilmSDK.CustomSetting.highlight)
+            case .parameter(.shadow):
+                ok = matches(FujifilmSDK.CustomSetting.shadow)
+            case .parameter(.color):
+                ok = matches(FujifilmSDK.CustomSetting.color)
+            case .parameter(.sharpness):
+                ok = matches(FujifilmSDK.CustomSetting.sharpness)
+            case .parameter(.clarity):
+                ok = matches(FujifilmSDK.CustomSetting.clarity)
+            case .parameter(.highISONR):
+                ok = matches(FujifilmSDK.CustomSetting.highISONR)
+            case .parameter(.monochromaticWC):
+                ok = matches(FujifilmSDK.CustomSetting.monochromaticWC)
+            case .parameter(.monochromaticMG):
+                ok = matches(FujifilmSDK.CustomSetting.monochromaticMG)
+            case .parameter(.colorChromeEffect):
+                ok = matches(FujifilmSDK.CustomSetting.colorChromeEffect)
+            case .parameter(.colorChromeFXBlue):
+                ok = matches(FujifilmSDK.CustomSetting.colorChromeFXBlue)
+            case .parameter(.grainRoughness), .parameter(.grainSize):
+                if let grain = got(FujifilmSDK.CustomSetting.grainEffect) {
+                    let expectedGrain = want(FujifilmSDK.CustomSetting.grainEffect)
+                    // Grain Off may read back as Off-Small (6) or Off-Large (7).
+                    ok = grain == expectedGrain
+                        || (expectedGrain == 1 && (grain == 6 || grain == 7))
+                } else {
+                    ok = false
+                }
+            case .parameter(.smoothSkin):
+                ok = matches(FujifilmSDK.CustomSetting.smoothSkinEffect)
+            case .parameter(.areaOptimalDRange), .parameter(.wbShift):
+                ok = false
+            case .wbShiftR:
+                ok = matches(FujifilmSDK.CustomSetting.wbShiftR)
+            case .wbShiftB:
+                ok = matches(FujifilmSDK.CustomSetting.wbShiftB)
+            }
+            if ok {
+                written.append(entry.key)
+            } else {
+                skipped.append(entry.key)
+            }
+        }
         return CameraWriteResult(writtenEntryKeys: written, skippedEntryKeys: skipped)
     }
 

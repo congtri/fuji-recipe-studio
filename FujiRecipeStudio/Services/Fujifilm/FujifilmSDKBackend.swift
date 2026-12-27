@@ -120,6 +120,15 @@ protocol FujifilmCameraSession: Sendable {
     /// Works in USB RAW CONV./BACKUP RESTORE mode, where the camera does not
     /// allow switching modes. `slot` is 1...7.
     func customSetting(slot: Int) async throws -> FujifilmCustomSetting
+
+    /// Writes one stored custom slot with `XSDK_SetCustomSettingParameter`.
+    /// `values` holds 23 raw entries for property codes 0xD18E...0xD1A4;
+    /// returns the per-property status codes (at least 23 entries).
+    func setCustomSetting(slot: Int, name: String, values: [Int]) async throws -> [Int]
+
+    /// Downloads the camera's complete settings backup with
+    /// `XSDK_GetBackupSettings` (read-only).
+    func backupSettings() async throws -> Data
 }
 
 // MARK: - Live SDK backend
@@ -459,6 +468,79 @@ actor LiveFujifilmCameraSession: FujifilmCameraSession {
             error == 0 ? value : nil
         }
         return FujifilmCustomSetting(name: decodeCString(name), values: optionalValues)
+    }
+
+    func setCustomSetting(slot: Int, name: String, values: [Int]) async throws -> [Int] {
+        let count = FujifilmSDK.CustomSetting.propertyCount
+        guard (1...7).contains(slot), values.count == count else {
+            throw FujifilmSDKError.callFailed(
+                operation: "SetCustomSettingParameter",
+                apiCode: 0x1388,
+                errorCode: FujifilmSDKErrorCode.parameter
+            )
+        }
+        guard fuji_sdk_has_set_custom_setting_parameter() != 0 else {
+            throw FujifilmSDKError.callFailed(
+                operation: "SetCustomSettingParameter",
+                apiCode: 0x1388,
+                errorCode: FujifilmSDKErrorCode.unsupported
+            )
+        }
+        let handle = self.handle
+        var input = values
+        let resultCount = 64
+        var results = [Int](repeating: 0, count: resultCount)
+        let slotValue = slot
+        let slotName = name
+        try await perform("SetCustomSettingParameter") {
+            fuji_sdk_set_custom_setting_parameter(
+                handle,
+                slotValue,
+                slotName,
+                &input,
+                &results,
+                Int32(resultCount)
+            )
+        }
+        return results
+    }
+
+    // MARK: Complete camera settings backup
+
+    func backupSettings() async throws -> Data {
+        guard fuji_sdk_has_backup_settings() != 0 else {
+            throw FujifilmSDKError.callFailed(
+                operation: "GetBackupSettings",
+                apiCode: FujifilmSDK.API.getBackupSettings,
+                errorCode: FujifilmSDKErrorCode.unsupported
+            )
+        }
+        let handle = self.handle
+        var size = 0
+        try await perform("GetBackupSettings") {
+            fuji_sdk_get_backup_settings(handle, nil, 0, &size)
+        }
+        guard size > 0, size <= 8_000_000 else {
+            throw FujifilmSDKError.callFailed(
+                operation: "GetBackupSettings",
+                apiCode: FujifilmSDK.API.getBackupSettings,
+                errorCode: FujifilmSDKErrorCode.parameter
+            )
+        }
+        var buffer = [UInt8](repeating: 0, count: size)
+        var received = size
+        let capacity = size
+        try await perform("GetBackupSettings") {
+            fuji_sdk_get_backup_settings(handle, &buffer, capacity, &received)
+        }
+        guard received > 0, received <= buffer.count else {
+            throw FujifilmSDKError.callFailed(
+                operation: "GetBackupSettings",
+                apiCode: FujifilmSDK.API.getBackupSettings,
+                errorCode: FujifilmSDKErrorCode.parameter
+            )
+        }
+        return Data(buffer.prefix(received))
     }
 }
 

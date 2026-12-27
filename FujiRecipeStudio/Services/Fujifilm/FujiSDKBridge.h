@@ -60,6 +60,7 @@ int fuji_sdk_get_white_balance_tune(void *handle, long wb_mode, long *out_r, lon
 /// property is not available on this camera body; its value must be ignored.
 /// Returns 0 on success.
 int fuji_sdk_has_custom_setting_parameter(void);
+int fuji_sdk_has_set_custom_setting_parameter(void);
 int fuji_sdk_get_custom_setting_parameter(
     void *handle,
     long slot,
@@ -69,6 +70,28 @@ int fuji_sdk_get_custom_setting_parameter(
     long *out_errors,
     int count
 );
+
+/// Writes one stored custom slot (C1–C7) through the SDK's
+/// `XSDK_SetCustomSettingParameter`. `name` is the slot name, `values` holds
+/// 23 entries for property codes 0xD18E...0xD1A4 (0 for unsupported fields).
+/// `out_results` receives per-property status codes (pass at least 64 longs).
+/// Returns 0 when the SDK call completed; inspect `out_results` and read back
+/// the slot to verify which properties were accepted.
+int fuji_sdk_set_custom_setting_parameter(
+    void *handle,
+    long slot,
+    const char *name,
+    const long *values,
+    long *out_results,
+    int count
+);
+
+/// Read-only download of the camera's complete settings backup
+/// (`XSDK_GetBackupSettings`). Pass `out_buffer == NULL` to query the size in
+/// `out_size`, then call again with a buffer of at least that capacity.
+/// Callers should retry on busy error codes via `fuji_sdk_get_error_number`.
+int fuji_sdk_has_backup_settings(void);
+int fuji_sdk_get_backup_settings(void *handle, unsigned char *out_buffer, long capacity, long *out_size);
 
 int fuji_sdk_get_mode(void *handle, long *out_mode);
 int fuji_sdk_set_mode(void *handle, long mode);

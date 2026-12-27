@@ -29,6 +29,10 @@ private actor MockFujifilmSession: FujifilmCameraSession {
     var defaultSlotSettings: FujifilmSlotSettings?
     var customSettingsBySlot: [Int: FujifilmCustomSetting] = [:]
     var customSettingError: FujifilmSDKError?
+    var setCustomSettingError: FujifilmSDKError?
+    private(set) var customSettingWrites: [(slot: Int, name: String, values: [Int])] = []
+    var backupData = Data("FUJIFILMX-BACKUP0100X-T4-test-payload".utf8)
+    var backupError: FujifilmSDKError?
     private(set) var actions: [RecordedAction] = []
     private(set) var closed = false
 
@@ -81,6 +85,20 @@ private actor MockFujifilmSession: FujifilmCameraSession {
 
     func setCustomSettingError(_ error: FujifilmSDKError?) {
         customSettingError = error
+    }
+
+    func setSetCustomSettingError(_ error: FujifilmSDKError?) {
+        setCustomSettingError = error
+    }
+
+    func customSettingWriteCount() -> Int { customSettingWrites.count }
+
+    func setBackupData(_ data: Data) {
+        backupData = data
+    }
+
+    func setBackupError(_ error: FujifilmSDKError?) {
+        backupError = error
     }
 
     func recordedActions() -> [RecordedAction] { actions }
@@ -236,6 +254,21 @@ private actor MockFujifilmSession: FujifilmCameraSession {
             errorCode: FujifilmSDKErrorCode.unsupported
         )
     }
+
+    func setCustomSetting(slot: Int, name: String, values: [Int]) async throws -> [Int] {
+        if let setCustomSettingError { throw setCustomSettingError }
+        customSettingWrites.append((slot: slot, name: name, values: values))
+        customSettingsBySlot[slot] = FujifilmCustomSetting(
+            name: name,
+            values: values.map { Optional($0) }
+        )
+        return [Int](repeating: 0, count: 23)
+    }
+
+    func backupSettings() async throws -> Data {
+        if let backupError { throw backupError }
+        return backupData
+    }
 }
 
 private actor MockFujifilmBackend: FujifilmSDKBackend {
@@ -312,6 +345,10 @@ private actor PartialWriteTransport: CameraTransport {
     func connect() async throws { continuation.yield(.connected(model: .xt4)) }
     func disconnect() async { continuation.yield(.notConnected) }
     func readSlots() async throws -> [CameraSlot] { (0..<7).map { CameraSlot(index: $0) } }
+
+    func backupAllSettings() async throws -> Data {
+        StubCameraTransport.defaultBackupPayload
+    }
 
     @discardableResult
     func write(_ recipe: SlotRecipe, to index: Int, model: CameraModel) async throws -> CameraWriteResult {
@@ -1160,6 +1197,98 @@ final class FujifilmSDKTests: XCTestCase {
         await transport.disconnect()
     }
 
+    func testWriteStoredSlotUsesCustomSettingAPIWhenModesAreUnavailable() async throws {
+        let session = MockFujifilmSession(currentMode: FujifilmSDK.Mode.stillC0)
+        await session.setCurrentModeError(FujifilmSDKError.callFailed(
+            operation: "XSDK_GetMode",
+            apiCode: FujifilmSDK.API.getMode,
+            errorCode: FujifilmSDKErrorCode.unsupported
+        ))
+        let base = FujifilmSDK.CustomSetting.firstPropertyCode
+        var existing = [Int?](repeating: 0, count: FujifilmSDK.CustomSetting.propertyCount)
+        existing[FujifilmSDK.CustomSetting.filmSimulation - base] = 7
+        existing[FujifilmSDK.CustomSetting.dynamicRange - base] = 200
+        for slot in 1...7 {
+            await session.setCustomSetting(FujifilmCustomSetting(name: "Slot \(slot)", values: existing), forSlot: slot)
+        }
+
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(
+            backend: backend,
+            initialDetectionDelay: .zero,
+            pollInterval: .seconds(60),
+            slotReadSettleDelay: .zero
+        )
+        try await transport.connect()
+        await session.resetActions()
+
+        var parameters = RecipeParameters()
+        parameters.whiteBalance = .auto
+        parameters.wbShiftR = 4
+        parameters.wbShiftB = -5
+        parameters.dynamicRange = .dr400
+        parameters.dRangePriority = .off
+        parameters.highlight = -2
+        parameters.shadow = 1
+        parameters.color = 4
+        parameters.sharpness = 0
+        parameters.clarity = -4
+        parameters.highISONR = -4
+        parameters.colorChromeEffect = .strong
+        parameters.colorChromeFXBlue = .strong
+        parameters.grainRoughness = .strong
+        parameters.grainSize = .large
+        parameters.smoothSkin = .off
+        let recipe = SlotRecipe(
+            name: "Classic Cuban Negative",
+            filmSimulation: .classicNeg,
+            parameters: parameters
+        )
+        let plan = try RecipeWriter.plan(
+            parameters: recipe.parameters,
+            filmSimulation: recipe.filmSimulation,
+            generation: .gen4
+        )
+
+        let result = try await transport.write(recipe, to: 6, model: .xt4) // C7
+        XCTAssertEqual(Set(result.writtenEntryKeys), Set(plan.entries.map(\.key)))
+        XCTAssertTrue(result.skippedEntryKeys.isEmpty)
+
+        let actions = await session.recordedActions()
+        XCTAssertTrue(actions.isEmpty, "Stored-slot write must not use mode or picker setters")
+        let writes = await session.customSettingWriteCount()
+        XCTAssertEqual(writes, 1)
+
+        let settingsBySlot = await session.customSettingsBySlot
+        let c7 = try XCTUnwrap(settingsBySlot[7])
+        XCTAssertEqual(c7.name, "Classic Cuban Negative")
+        func raw(_ code: Int) -> Int? { c7.values[code - base] }
+        XCTAssertEqual(raw(FujifilmSDK.CustomSetting.filmSimulation), 17)
+        XCTAssertEqual(raw(FujifilmSDK.CustomSetting.whiteBalance), 0x0002)
+        XCTAssertEqual(raw(FujifilmSDK.CustomSetting.wbShiftR), 4)
+        XCTAssertEqual(raw(FujifilmSDK.CustomSetting.wbShiftB), -5)
+        XCTAssertEqual(raw(FujifilmSDK.CustomSetting.dynamicRange), 400)
+        XCTAssertEqual(raw(FujifilmSDK.CustomSetting.highlight), -20)
+        XCTAssertEqual(raw(FujifilmSDK.CustomSetting.shadow), 10)
+        XCTAssertEqual(raw(FujifilmSDK.CustomSetting.color), 40)
+        XCTAssertEqual(raw(FujifilmSDK.CustomSetting.sharpness), 0)
+        XCTAssertEqual(raw(FujifilmSDK.CustomSetting.clarity), -40)
+        XCTAssertEqual(raw(FujifilmSDK.CustomSetting.highISONR), 0x8000)
+        XCTAssertEqual(raw(FujifilmSDK.CustomSetting.colorChromeEffect), 3)
+        XCTAssertEqual(raw(FujifilmSDK.CustomSetting.colorChromeFXBlue), 3)
+        XCTAssertEqual(raw(FujifilmSDK.CustomSetting.grainEffect), 5)
+
+        // Only C7 changed; C1–C6 keep their stored name and values.
+        for slot in 1...6 {
+            let untouched = try XCTUnwrap(settingsBySlot[slot])
+            XCTAssertEqual(untouched.name, "Slot \(slot)")
+            XCTAssertEqual(untouched.values, existing)
+        }
+        let state = await transport.lastConnectionState
+        XCTAssertEqual(state, .connected(model: .xt4))
+        await transport.disconnect()
+    }
+
     func testManualRetryConnectsAfterInitialFailure() async throws {
         let backend = MockFujifilmBackend(initializeError: .libraryUnavailable)
         let transport = FujifilmCameraTransport(
@@ -1180,6 +1309,84 @@ final class FujifilmSDKTests: XCTestCase {
         let state = await transport.lastConnectionState
         XCTAssertEqual(state, .connected(model: .xt4))
         await transport.disconnect()
+    }
+
+    // MARK: Complete camera settings backup
+
+    func testBackupAllSettingsRequiresConnection() async {
+        let backend = MockFujifilmBackend()
+        let transport = FujifilmCameraTransport(backend: backend, initialDetectionDelay: .zero, pollInterval: .seconds(60))
+        do {
+            _ = try await transport.backupAllSettings()
+            XCTFail("Expected notConnected")
+        } catch {
+            XCTAssertEqual(error as? CameraTransportError, .notConnected)
+        }
+    }
+
+    func testBackupAllSettingsReturnsCameraDataWithoutSettingActions() async throws {
+        let session = MockFujifilmSession()
+        let payload = Data("FUJIFILMX-BACKUP0100X-T4-backup-bytes".utf8)
+        await session.setBackupData(payload)
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(
+            backend: backend,
+            initialDetectionDelay: .zero,
+            pollInterval: .seconds(60),
+            slotReadSettleDelay: .zero
+        )
+        try await transport.connect()
+        await session.resetActions()
+
+        let data = try await transport.backupAllSettings()
+        XCTAssertEqual(data, payload)
+        let actions = await session.recordedActions()
+        XCTAssertTrue(actions.isEmpty, "Backup must not change camera settings or mode")
+        await transport.disconnect()
+    }
+
+    func testBackupAllSettingsReportsCameraFailure() async throws {
+        let session = MockFujifilmSession()
+        await session.setBackupError(.callFailed(
+            operation: "GetBackupSettings",
+            apiCode: FujifilmSDK.API.getBackupSettings,
+            errorCode: FujifilmSDKErrorCode.unsupported
+        ))
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(backend: backend, initialDetectionDelay: .zero, pollInterval: .seconds(60))
+        try await transport.connect()
+
+        do {
+            _ = try await transport.backupAllSettings()
+            XCTFail("Expected backupFailed")
+        } catch let error as CameraTransportError {
+            guard case .backupFailed(let message) = error else {
+                return XCTFail("Expected backupFailed, got \(error)")
+            }
+            XCTAssertTrue(message.contains("GetBackupSettings"))
+        }
+        let state = await transport.lastConnectionState
+        XCTAssertEqual(state, .connected(model: .xt4))
+        await transport.disconnect()
+    }
+
+    func testBackupAllSettingsDropsSessionWhenConnectionIsLost() async throws {
+        let session = MockFujifilmSession()
+        await session.setBackupError(.connectionLost(operation: "GetBackupSettings"))
+        let backend = MockFujifilmBackend(session: session)
+        let transport = FujifilmCameraTransport(backend: backend, initialDetectionDelay: .zero, pollInterval: .seconds(60))
+        try await transport.connect()
+
+        do {
+            _ = try await transport.backupAllSettings()
+            XCTFail("Expected backupFailed")
+        } catch {
+            XCTAssertEqual(error as? CameraTransportError, .backupFailed(L("error.cameraDisconnected")))
+        }
+        let state = await transport.lastConnectionState
+        XCTAssertEqual(state, .notConnected)
+        let closed = await session.isClosed()
+        XCTAssertTrue(closed)
     }
 
     // MARK: Transport writing

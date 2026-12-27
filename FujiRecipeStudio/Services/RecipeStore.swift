@@ -125,6 +125,44 @@ final class RecipeStore: @unchecked Sendable {
         return String(cleaned.prefix(8))
     }
 
+    // MARK: - Profile backups
+
+    var profileBackupsDirectory: URL {
+        directory.appendingPathComponent("ProfileBackups", isDirectory: true)
+    }
+
+    func profileBackupURL(for profileID: UUID) -> URL {
+        profileBackupsDirectory.appendingPathComponent("\(profileID.uuidString).bin")
+    }
+
+    /// Writes the raw camera backup for a profile atomically, replacing any
+    /// previous backup for the same profile.
+    @discardableResult
+    func saveProfileBackup(data: Data, profileID: UUID) -> Bool {
+        do {
+            try FileManager.default.createDirectory(at: profileBackupsDirectory, withIntermediateDirectories: true)
+            try data.write(to: profileBackupURL(for: profileID), options: .atomic)
+            return true
+        } catch {
+            logger.error("Could not save profile backup \(profileID.uuidString, privacy: .public): \(String(describing: error), privacy: .public)")
+            return false
+        }
+    }
+
+    func loadProfileBackup(profileID: UUID) -> Data? {
+        try? Data(contentsOf: profileBackupURL(for: profileID))
+    }
+
+    func deleteProfileBackup(profileID: UUID) {
+        let url = profileBackupURL(for: profileID)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            logger.error("Could not delete profile backup \(profileID.uuidString, privacy: .public): \(String(describing: error), privacy: .public)")
+        }
+    }
+
     // MARK: - Loads
 
     func loadRecipes() -> [Recipe] {

@@ -18,6 +18,7 @@ enum CameraTransportError: Error, Equatable, Sendable {
     case slotOutOfRange(Int)
     case unsupportedParameter(ParameterKey)
     case writeFailed(String)
+    case backupFailed(String)
     /// The camera cannot switch between C1–C7 over USB, so its custom slots
     /// cannot be read automatically without changing settings on the camera.
     case slotReadUnsupported
@@ -33,6 +34,8 @@ extension CameraTransportError: LocalizedError {
         case .unsupportedParameter(let key):
             return LF("error.unsupportedParameter", L(ParameterSpec.spec(for: key).labelKey))
         case .writeFailed(let message):
+            return message
+        case .backupFailed(let message):
             return message
         case .slotReadUnsupported:
             return L("error.slotReadUnsupported")
@@ -62,4 +65,7 @@ protocol CameraTransport: Sendable {
     func readSlots() async throws -> [CameraSlot]
     @discardableResult
     func write(_ recipe: SlotRecipe, to index: Int, model: CameraModel) async throws -> CameraWriteResult
+    /// Downloads the camera's complete settings backup without changing any
+    /// camera setting.
+    func backupAllSettings() async throws -> Data
 }

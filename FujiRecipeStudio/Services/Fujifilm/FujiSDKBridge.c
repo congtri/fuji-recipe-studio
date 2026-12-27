@@ -34,8 +34,11 @@ typedef long (*Fn_GetDynamicRange)(void *, long *);
 typedef long (*Fn_GetWBMode)(void *, long *);
 typedef long (*Fn_GetProp)(void *, long, long, ...);
 typedef long (*Fn_GetCustomSettingParameter)(void *, long, char *, long *, long *);
+typedef long (*Fn_SetCustomSettingParameter)(void *, long, char *, long *, long *);
+typedef long (*Fn_GetBackupSettings)(void *, long *, unsigned char *);
 
 #define FUJI_CUSTOM_SETTING_PARAMETER_COUNT 23
+#define FUJI_CUSTOM_SETTING_RESULT_COUNT 64
 typedef long (*Fn_GetMode)(void *, long *);
 typedef long (*Fn_SetMode)(void *, long);
 typedef long (*Fn_GetDriveMode)(void *, long *);
@@ -61,6 +64,8 @@ static Fn_GetDynamicRange pGetDynamicRange = NULL;
 static Fn_GetWBMode pGetWBMode = NULL;
 static Fn_GetProp pGetProp = NULL;
 static Fn_GetCustomSettingParameter pGetCustomSettingParameter = NULL;
+static Fn_SetCustomSettingParameter pSetCustomSettingParameter = NULL;
+static Fn_GetBackupSettings pGetBackupSettings = NULL;
 static Fn_GetMode pGetMode = NULL;
 static Fn_SetMode pSetMode = NULL;
 static Fn_GetDriveMode pGetDriveMode = NULL;
@@ -93,6 +98,8 @@ static void resetPointers(void) {
     pGetWBMode = NULL;
     pGetProp = NULL;
     pGetCustomSettingParameter = NULL;
+    pSetCustomSettingParameter = NULL;
+    pGetBackupSettings = NULL;
     pGetMode = NULL;
     pSetMode = NULL;
     pGetDriveMode = NULL;
@@ -150,6 +157,8 @@ int fuji_sdk_load(const char *xapi_bundle_path) {
     // Exported by XAPI.bundle but not declared in the public headers. Used
     // only as a read fallback in USB RAW CONV./BACKUP RESTORE mode.
     pGetCustomSettingParameter = (Fn_GetCustomSettingParameter)resolve("XSDK_GetCustomSettingParameter");
+    pSetCustomSettingParameter = (Fn_SetCustomSettingParameter)resolve("XSDK_SetCustomSettingParameter");
+    pGetBackupSettings = (Fn_GetBackupSettings)resolve("XSDK_GetBackupSettings");
     pGetMode = (Fn_GetMode)resolve("XSDK_GetMode");
     pSetMode = (Fn_SetMode)resolve("XSDK_SetMode");
     pGetDriveMode = (Fn_GetDriveMode)resolve("XSDK_GetDriveMode");
@@ -362,6 +371,55 @@ int fuji_sdk_get_custom_setting_parameter(
         out_errors[i] = -1;
     }
     return 0;
+}
+
+int fuji_sdk_has_set_custom_setting_parameter(void) {
+    return (g_loaded && pSetCustomSettingParameter) ? 1 : 0;
+}
+
+int fuji_sdk_set_custom_setting_parameter(
+    void *handle,
+    long slot,
+    const char *name,
+    const long *values,
+    long *out_results,
+    int count
+) {
+    if (!g_loaded || !pSetCustomSettingParameter || !name || !values || !out_results || count <= 0) return -1;
+    if (slot < 1 || slot > 7) return -1;
+
+    char name_buffer[256];
+    snprintf(name_buffer, sizeof(name_buffer), "%s", name);
+    long results[FUJI_CUSTOM_SETTING_RESULT_COUNT];
+    memset(results, 0, sizeof(results));
+
+    long result = pSetCustomSettingParameter(handle, slot, name_buffer, (long *)values, results);
+    if (result != 0) return (int)result;
+
+    int copied = count < FUJI_CUSTOM_SETTING_RESULT_COUNT ? count : FUJI_CUSTOM_SETTING_RESULT_COUNT;
+    for (int i = 0; i < copied; i++) out_results[i] = results[i];
+    for (int i = copied; i < count; i++) out_results[i] = -1;
+    return 0;
+}
+
+int fuji_sdk_has_backup_settings(void) {
+    return (g_loaded && pGetBackupSettings) ? 1 : 0;
+}
+
+int fuji_sdk_get_backup_settings(void *handle, unsigned char *out_buffer, long capacity, long *out_size) {
+    if (!g_loaded || !pGetBackupSettings || !out_size) return -1;
+
+    long size = 0;
+    long result = pGetBackupSettings(handle, &size, NULL);
+    if (result != 0) return (int)result;
+    *out_size = size;
+    if (!out_buffer) return 0;
+    if (size <= 0 || capacity < size) return -1;
+
+    long requested = size;
+    result = pGetBackupSettings(handle, &requested, out_buffer);
+    if (result == 0) *out_size = requested;
+    return (int)result;
 }
 
 int fuji_sdk_get_prop1(void *handle, long api_code, long api_param, long *out_value) {

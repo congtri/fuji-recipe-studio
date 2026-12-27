@@ -52,6 +52,7 @@ enum FujifilmSDK {
         static let getDynamicRange = 0x1316
         static let setWBMode = 0x1332
         static let getWBMode = 0x1333
+        static let getBackupSettings = 0x1376
 
         // Model-dependent APIs (XAPIOpt.H)
         static let setSharpness = 0x2103

@@ -2568,6 +2568,193 @@
         }
       }
     },
+    "profiles.backup.button": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back up camera settings"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sao lưu cài đặt máy ảnh"
+          }
+        }
+      }
+    },
+    "profiles.backup.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download all camera settings from the connected camera and save them in this profile."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tải toàn bộ cài đặt từ máy ảnh đang kết nối và lưu vào hồ sơ này."
+          }
+        }
+      }
+    },
+    "profiles.backup.inProgress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backing up camera settings…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang sao lưu cài đặt máy ảnh…"
+          }
+        }
+      }
+    },
+    "profiles.backup.inProgressButton": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backing up…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang sao lưu…"
+          }
+        }
+      }
+    },
+    "profiles.backup.invalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The camera returned an invalid settings backup."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Máy ảnh trả về bản sao lưu cài đặt không hợp lệ."
+          }
+        }
+      }
+    },
+    "profiles.backup.lastFormat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last backup: %@ · %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sao lưu gần nhất: %@ · %@"
+          }
+        }
+      }
+    },
+    "profiles.backup.modelMismatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect %@ to back up this profile (currently connected: %@)."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy kết nối %@ để sao lưu hồ sơ này (hiện đang kết nối: %@)."
+          }
+        }
+      }
+    },
+    "profiles.backup.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No camera backup saved for this profile yet."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hồ sơ này chưa có bản sao lưu cài đặt máy ảnh."
+          }
+        }
+      }
+    },
+    "profiles.backup.notConnected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect a camera to back up its settings."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy kết nối máy ảnh để sao lưu cài đặt."
+          }
+        }
+      }
+    },
+    "profiles.backup.saveFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the camera backup file."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể lưu tệp sao lưu máy ảnh."
+          }
+        }
+      }
+    },
+    "profiles.backup.section": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camera backup"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sao lưu máy ảnh"
+          }
+        }
+      }
+    },
     "profiles.defaultBadge": {
       "extractionState": "manual",
       "localizations": {
@@ -4387,6 +4574,23 @@
         }
       }
     },
+    "transfer.currentRecipeHeading": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current recipe · %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Công thức hiện tại · %@"
+          }
+        }
+      }
+    },
     "transfer.detailHint": {
       "extractionState": "manual",
       "localizations": {
@@ -4400,6 +4604,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Từ Trình chỉnh công thức · chỉ các thiết lập được dòng máy đã chọn hỗ trợ"
+          }
+        }
+      }
+    },
+    "transfer.detailHint.connected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current slot recipe and the new recipe to write"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Công thức hiện tại trong khe và công thức mới sẽ ghi"
           }
         }
       }
@@ -4434,6 +4655,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Công thức này chứa giá trị không thể ghi."
+          }
+        }
+      }
+    },
+    "transfer.newRecipeHeading": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New recipe to write"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Công thức mới sẽ ghi"
           }
         }
       }
@@ -4638,6 +4876,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chưa có công thức"
+          }
+        }
+      }
+    },
+    "transfer.slotEmptyDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recipe is stored in %@."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa có công thức nào trong %@."
           }
         }
       }

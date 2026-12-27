@@ -466,6 +466,118 @@ final class AppStateTests: XCTestCase {
         XCTAssertEqual(state.profiles.count, 2)
     }
 
+    // MARK: - Camera profile backup
+
+    func testBackupSettingsSavesPayloadAndMetadataToProfile() async throws {
+        let payload = StubCameraTransport.defaultBackupPayload
+        let transport = StubCameraTransport(connectionDelay: .zero, backupPayload: payload)
+        let (state, directory) = makeState(transport: transport)
+        let profile = state.profiles[0]
+        XCTAssertEqual(profile.model, .xt4)
+
+        // Disconnected: reports an error and does not create a backup.
+        XCTAssertFalse(state.canBackupProfile(profile))
+        state.backupSettingsToProfile(profile.id)
+        XCTAssertTrue(state.profileBackupStatusIsError)
+        XCTAssertEqual(state.profileBackupStatus, L("profiles.backup.notConnected"))
+        XCTAssertNil(state.profiles[0].backup)
+
+        state.toggleConnection()
+        for _ in 0..<200 where state.connectionState != .connected(model: .xt4) {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(state.canBackupProfile(profile))
+
+        state.backupSettingsToProfile(profile.id)
+        for _ in 0..<200 where state.backingUpProfileID != nil {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        let updated = try XCTUnwrap(state.profiles.first(where: { $0.id == profile.id }))
+        let backup = try XCTUnwrap(updated.backup)
+        XCTAssertEqual(backup.byteCount, payload.count)
+        XCTAssertEqual(backup.sha256, ChecksumService.hexDigest(payload))
+        XCTAssertEqual(backup.cameraModel, .xt4)
+        XCTAssertFalse(state.profileBackupStatusIsError)
+        XCTAssertEqual(state.profileBackupStatus, backup.summary)
+        XCTAssertTrue(state.profileBackupStatus?.contains("Last backup:") == true)
+
+        let store = RecipeStore(directory: directory)
+        XCTAssertEqual(store.loadProfileBackup(profileID: profile.id), payload)
+        state.flushPendingSaves()
+        let reloaded = RecipeStore(directory: directory).loadProfiles()
+        XCTAssertEqual(reloaded.first(where: { $0.id == profile.id })?.backup, backup)
+    }
+
+    func testBackupSettingsRejectsModelMismatchAndInvalidPayload() async throws {
+        let transport = StubCameraTransport(connectionDelay: .zero, backupPayload: Data("not-a-backup".utf8))
+        let (state, directory) = makeState(transport: transport)
+        state.toggleConnection()
+        for _ in 0..<200 where state.connectionState != .connected(model: .xt4) {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        let xt5Profile = state.profiles[1]
+        state.selectProfile(xt5Profile.id)
+        XCTAssertFalse(state.canBackupProfile(xt5Profile))
+        state.backupSettingsToProfile(xt5Profile.id)
+        XCTAssertTrue(state.profileBackupStatusIsError)
+        XCTAssertEqual(state.profileBackupStatus, LF("profiles.backup.modelMismatch", "X-T5", "X-T4"))
+        XCTAssertNil(state.profiles[1].backup)
+
+        let xt4Profile = state.profiles[0]
+        state.selectProfile(xt4Profile.id)
+        state.backupSettingsToProfile(xt4Profile.id)
+        for _ in 0..<200 where state.backingUpProfileID != nil {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(state.profileBackupStatusIsError)
+        XCTAssertEqual(state.profileBackupStatus, L("profiles.backup.invalid"))
+        XCTAssertNil(state.profiles[0].backup)
+        XCTAssertNil(RecipeStore(directory: directory).loadProfileBackup(profileID: xt4Profile.id))
+    }
+
+    func testBackupSettingsTransportFailureIsReported() async throws {
+        let transport = StubCameraTransport(
+            connectionDelay: .zero,
+            backupError: .backupFailed("Camera refused the backup.")
+        )
+        let (state, _) = makeState(transport: transport)
+        state.toggleConnection()
+        for _ in 0..<200 where state.connectionState != .connected(model: .xt4) {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        let profile = state.profiles[0]
+        state.backupSettingsToProfile(profile.id)
+        for _ in 0..<200 where state.backingUpProfileID != nil {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(state.profileBackupStatusIsError)
+        XCTAssertEqual(state.profileBackupStatus, "Camera refused the backup.")
+        XCTAssertNil(state.profiles[0].backup)
+    }
+
+    func testDeletingProfileRemovesItsCameraBackup() async throws {
+        let payload = StubCameraTransport.defaultBackupPayload
+        let transport = StubCameraTransport(connectionDelay: .zero, backupPayload: payload)
+        let (state, directory) = makeState(transport: transport)
+        state.toggleConnection()
+        for _ in 0..<200 where state.connectionState != .connected(model: .xt4) {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        let profile = state.profiles[0]
+        state.backupSettingsToProfile(profile.id)
+        for _ in 0..<200 where state.backingUpProfileID != nil {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        let store = RecipeStore(directory: directory)
+        XCTAssertNotNil(store.loadProfileBackup(profileID: profile.id))
+
+        XCTAssertTrue(state.deleteProfile(profile.id))
+        XCTAssertNil(store.loadProfileBackup(profileID: profile.id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.profileBackupURL(for: profile.id).path))
+    }
+
     // MARK: - Settings
 
     func testSettingsSettersPersistToStore() {
@@ -583,6 +695,37 @@ final class AppStateTests: XCTestCase {
     }
 
     // MARK: - Camera transfer
+
+    func testSelectedSlotPlanShowsStoredSlotRecipeInsteadOfEditorRecipe() {
+        let (state, _) = makeState()
+        XCTAssertEqual(state.currentRecipe.name, "Classic Cuban Negative")
+        XCTAssertEqual(state.selectedSlotIndex, 3) // C4 is empty by default
+        XCTAssertNil(state.selectedSlotRecipe)
+        XCTAssertNil(state.selectedSlotPlan)
+
+        state.selectSlot(2) // C3 holds "Nostalgic Negative" (Classic Chrome)
+        XCTAssertEqual(state.selectedSlotRecipe?.name, "Nostalgic Negative")
+        XCTAssertEqual(
+            state.selectedSlotPlan?.entries.first(where: { $0.key == .parameter(.filmSimulation) })?.valueText,
+            "Classic Chrome"
+        )
+        XCTAssertEqual(
+            state.writePlan.entries.first(where: { $0.key == .parameter(.filmSimulation) })?.valueText,
+            "Classic Neg.",
+            "The Recipe Editor's write plan must not change with the selected slot"
+        )
+
+        state.selectSlot(0) // C1 holds "Classic Cuban Negative" (Classic Neg.)
+        XCTAssertEqual(state.selectedSlotRecipe?.name, "Classic Cuban Negative")
+        XCTAssertEqual(
+            state.selectedSlotPlan?.entries.first(where: { $0.key == .parameter(.filmSimulation) })?.valueText,
+            "Classic Neg."
+        )
+
+        state.selectSlot(4) // C5 is empty
+        XCTAssertNil(state.selectedSlotRecipe)
+        XCTAssertNil(state.selectedSlotPlan)
+    }
 
     @MainActor
     func testReadCameraSlotsUpdatesSlotsStatusAndPersists() async throws {

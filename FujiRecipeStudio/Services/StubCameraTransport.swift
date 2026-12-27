@@ -8,15 +8,30 @@ actor StubCameraTransport: CameraTransport {
     nonisolated let connectionState: AsyncStream<CameraConnectionState>
     private let continuation: AsyncStream<CameraConnectionState>.Continuation
     private let connectionDelay: Duration
+    private let backupPayload: Data
+    private let backupError: CameraTransportError?
     private var connected = false
     private var slots: [CameraSlot] = (0..<7).map { CameraSlot(index: $0, recipe: nil) }
 
-    init(connectionDelay: Duration = .milliseconds(300)) {
+    init(
+        connectionDelay: Duration = .milliseconds(300),
+        backupPayload: Data? = nil,
+        backupError: CameraTransportError? = nil
+    ) {
         let pair = AsyncStream.makeStream(of: CameraConnectionState.self)
         connectionState = pair.stream
         continuation = pair.continuation
         self.connectionDelay = connectionDelay
+        self.backupPayload = backupPayload ?? Self.defaultBackupPayload
+        self.backupError = backupError
     }
+
+    /// Minimal deterministic `FUJIFILMX-BACKUP` payload for demo mode and UI tests.
+    nonisolated static let defaultBackupPayload: Data = {
+        var data = Data("FUJIFILMX-BACKUP0100X-T4".utf8)
+        data.append(Data(repeating: 0, count: max(0, 2048 - data.count)))
+        return data
+    }()
 
     func connect() async throws {
         continuation.yield(.connecting)
@@ -38,6 +53,12 @@ actor StubCameraTransport: CameraTransport {
 
     func readSlots() async throws -> [CameraSlot] {
         slots
+    }
+
+    func backupAllSettings() async throws -> Data {
+        guard connected else { throw CameraTransportError.notConnected }
+        if let backupError { throw backupError }
+        return backupPayload
     }
 
     @discardableResult

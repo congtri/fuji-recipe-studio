@@ -245,6 +245,35 @@ private struct ProfileDetailEditor: View {
                 )
             }
 
+            fieldGroup(labelKey: "profiles.backup.section") {
+                VStack(alignment: .leading, spacing: 5) {
+                    Button {
+                        appState.backupSettingsToProfile(profile.id)
+                    } label: {
+                        HStack(spacing: 5) {
+                            if appState.backingUpProfileID == profile.id {
+                                ProgressView()
+                                    .controlSize(.mini)
+                            } else {
+                                Image(systemName: "arrow.down.circle")
+                                    .font(.system(size: 10, weight: .semibold))
+                            }
+                            Text(L(appState.backingUpProfileID == profile.id ? "profiles.backup.inProgressButton" : "profiles.backup.button"))
+                        }
+                    }
+                    .buttonStyle(.appBordered)
+                    .disabled(!appState.canBackupProfile(profile))
+                    .help(L("profiles.backup.help"))
+                    .accessibilityIdentifier("profiles.backupButton")
+
+                    Text(backupStatusText(for: profile))
+                        .font(.system(size: 10, weight: .regular))
+                        .foregroundStyle(appState.profileBackupStatusIsError ? Color.danger : Color.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("profiles.backupStatus")
+                }
+            }
+
             HStack(alignment: .top, spacing: 24) {
                 FeatureList(
                     title: L("profiles.supported"),
@@ -276,6 +305,25 @@ private struct ProfileDetailEditor: View {
                 .foregroundStyle(Color.textPrimary)
             content()
         }
+    }
+
+    private func backupStatusText(for profile: CameraProfile) -> String {
+        if let status = appState.profileBackupStatus, !status.isEmpty {
+            return status
+        }
+        if appState.backingUpProfileID == profile.id {
+            return L("profiles.backup.inProgress")
+        }
+        if let backup = profile.backup {
+            return backup.summary
+        }
+        guard let connected = appState.connectedModel else {
+            return L("profiles.backup.notConnected")
+        }
+        if profile.model != connected {
+            return LF("profiles.backup.modelMismatch", profile.model.displayName, connected.displayName)
+        }
+        return L("profiles.backup.none")
     }
 
     private func commitName() {

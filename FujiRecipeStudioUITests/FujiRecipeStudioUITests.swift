@@ -300,6 +300,37 @@ final class FujiRecipeStudioUITests: XCTestCase {
         XCTAssertEqual(element("transfer.writeButton").label, "Overwrite C4")
     }
 
+    func testTransferShowsRecipeStoredInSelectedSlot() {
+        element("sidebar.transfer").click()
+        waitForText("toolbar.screenTitle", equals: "Camera Transfer")
+
+        // Connected with C4 empty and selected by default: the current section
+        // reports the empty slot, and the new recipe section still shows the
+        // Recipe Editor recipe.
+        waitFor(element("transfer.slotEmptyDetail"))
+        XCTAssertTrue(text("transfer.slotEmptyDetail").contains("C4"), "empty detail was '\(text("transfer.slotEmptyDetail"))'")
+        XCTAssertTrue(text("transfer.currentRecipeHeading").contains("C4"), "heading was '\(text("transfer.currentRecipeHeading"))'")
+        XCTAssertFalse(element("transfer.slotRecipeName").exists)
+        waitFor(element("transfer.newRecipeHeading"))
+        XCTAssertEqual(text("transfer.newRecipeName"), "Classic Cuban Negative")
+        waitFor(element("transfer.newParameterList"))
+
+        // Selecting C3 shows the recipe stored in that slot in the current
+        // section, while the new recipe section keeps the editor recipe.
+        element("transfer.slot.3").click()
+        waitFor(element("transfer.slotRecipeName"))
+        XCTAssertTrue(waitUntil { self.text("transfer.slotRecipeName") == "Nostalgic Negative" }, "name was '\(text("transfer.slotRecipeName"))'")
+        XCTAssertTrue(hasStaticText("Classic Chrome"), "C3's stored film simulation should be shown")
+        XCTAssertFalse(element("transfer.slotEmptyDetail").exists)
+        XCTAssertEqual(text("transfer.newRecipeName"), "Classic Cuban Negative")
+        XCTAssertTrue(text("transfer.currentRecipeHeading").contains("C3"), "heading was '\(text("transfer.currentRecipeHeading"))'")
+
+        // Selecting C1 shows C1's stored recipe.
+        element("transfer.slot.1").click()
+        XCTAssertTrue(waitUntil { self.text("transfer.slotRecipeName") == "Classic Cuban Negative" }, "name was '\(text("transfer.slotRecipeName"))'")
+        XCTAssertTrue(text("transfer.currentRecipeHeading").contains("C1"), "heading was '\(text("transfer.currentRecipeHeading"))'")
+    }
+
     // MARK: - 5. Overwrite a filled slot with confirmation
 
     func testOverwriteFilledSlotCancelKeepsSlotAndConfirmUpdatesIt() {
@@ -454,6 +485,22 @@ final class FujiRecipeStudioUITests: XCTestCase {
         XCTAssertTrue(waitUntil { self.element("profiles.setDefault").label == "Default profile" })
         XCTAssertTrue(waitUntil { self.element("profiles.row.1").label.contains("Default") })
         XCTAssertTrue(waitUntil { !self.element("profiles.row.0").label.contains("Default") })
+    }
+
+    func testProfileBackupSavesAllCameraSettings() {
+        element("sidebar.profiles").click()
+        waitForText("toolbar.screenTitle", equals: "Camera Profiles")
+        waitFor(element("profiles.backupButton"))
+        let button = element("profiles.backupButton")
+        XCTAssertTrue(waitUntil(timeout: 8) { button.isEnabled }, "Backup button should be enabled once the matching camera is connected")
+        waitFor(element("profiles.backupStatus"))
+
+        button.click()
+        XCTAssertTrue(
+            waitUntil(timeout: 5) { self.text("profiles.backupStatus").contains("Last backup:") },
+            "Backup status was '\(text("profiles.backupStatus"))'"
+        )
+        XCTAssertTrue(waitUntil(timeout: 5) { button.isEnabled })
     }
 
     // MARK: - 9. Settings: language applies after restart

@@ -256,11 +256,17 @@ T = {
         "Máy ảnh bỏ qua: %@.",
     ),
     "transfer.cameraSlotName": ("Camera C%ld", "Máy C%ld"),
+    "transfer.currentRecipeHeading": ("Current recipe · %@", "Công thức hiện tại · %@"),
     "transfer.detailHint": (
         "From Recipe Editor · only settings supported by the selected model",
         "Từ Trình chỉnh công thức · chỉ các thiết lập được dòng máy đã chọn hỗ trợ",
     ),
+    "transfer.detailHint.connected": (
+        "Current slot recipe and the new recipe to write",
+        "Công thức hiện tại trong khe và công thức mới sẽ ghi",
+    ),
     "transfer.detailTitle": ("Recipe to write to camera", "Công thức sẽ ghi vào máy ảnh"),
+    "transfer.newRecipeHeading": ("New recipe to write", "Công thức mới sẽ ghi"),
     "transfer.invalidPlan": (
         "This recipe contains values that cannot be written.",
         "Công thức này chứa giá trị không thể ghi.",
@@ -298,6 +304,10 @@ T = {
     ),
     "transfer.slot.empty": ("Empty", "Trống"),
     "transfer.slot.emptySubtitle": ("No recipe yet", "Chưa có công thức"),
+    "transfer.slotEmptyDetail": (
+        "No recipe is stored in %@.",
+        "Chưa có công thức nào trong %@.",
+    ),
     "transfer.slotsHint": ("C1 – C7 on camera", "C1 – C7 trên máy ảnh"),
     "transfer.slotsTitle": ("Custom slots", "Khe tùy chỉnh"),
     "transfer.usedFormat": ("%ld / 7 used", "Đã dùng %ld / 7"),
@@ -325,6 +335,38 @@ T = {
     "library.title": ("Recipe Library", "Thư viện công thức"),
 
     # Camera Profiles
+    "profiles.backup.button": ("Back up camera settings", "Sao lưu cài đặt máy ảnh"),
+    "profiles.backup.help": (
+        "Download all camera settings from the connected camera and save them in this profile.",
+        "Tải toàn bộ cài đặt từ máy ảnh đang kết nối và lưu vào hồ sơ này.",
+    ),
+    "profiles.backup.inProgress": (
+        "Backing up camera settings…",
+        "Đang sao lưu cài đặt máy ảnh…",
+    ),
+    "profiles.backup.inProgressButton": ("Backing up…", "Đang sao lưu…"),
+    "profiles.backup.invalid": (
+        "The camera returned an invalid settings backup.",
+        "Máy ảnh trả về bản sao lưu cài đặt không hợp lệ.",
+    ),
+    "profiles.backup.lastFormat": ("Last backup: %@ · %@", "Sao lưu gần nhất: %@ · %@"),
+    "profiles.backup.modelMismatch": (
+        "Connect %@ to back up this profile (currently connected: %@).",
+        "Hãy kết nối %@ để sao lưu hồ sơ này (hiện đang kết nối: %@).",
+    ),
+    "profiles.backup.none": (
+        "No camera backup saved for this profile yet.",
+        "Hồ sơ này chưa có bản sao lưu cài đặt máy ảnh.",
+    ),
+    "profiles.backup.notConnected": (
+        "Connect a camera to back up its settings.",
+        "Hãy kết nối máy ảnh để sao lưu cài đặt.",
+    ),
+    "profiles.backup.saveFailed": (
+        "Could not save the camera backup file.",
+        "Không thể lưu tệp sao lưu máy ảnh.",
+    ),
+    "profiles.backup.section": ("Camera backup", "Sao lưu máy ảnh"),
     "profiles.defaultBadge": ("Default", "Mặc định"),
     "profiles.defaultProfileButton": ("Default profile", "Hồ sơ mặc định"),
     "profiles.delete": ("Delete profile", "Xóa hồ sơ"),

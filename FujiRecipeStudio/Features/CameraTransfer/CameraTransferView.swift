@@ -150,21 +150,25 @@ private struct TransferDetailPanel: View {
         )
     }
 
-    private var primaryButtonTitle: String {
-        let slot = appState.slots.indices.contains(appState.selectedSlotIndex)
+    private var selectedSlot: CameraSlot {
+        appState.slots.indices.contains(appState.selectedSlotIndex)
             ? appState.slots[appState.selectedSlotIndex]
             : CameraSlot(index: appState.selectedSlotIndex)
+    }
+
+    private var primaryButtonTitle: String {
+        let slot = selectedSlot
         return slot.recipe == nil
             ? LF("transfer.writeButton", slot.title)
             : LF("transfer.overwriteButton", slot.title)
     }
 
     var body: some View {
-        let plan = appState.writePlan
+        let slot = selectedSlot
 
         PanelView(
             title: L("transfer.detailTitle"),
-            hint: L("transfer.detailHint"),
+            hint: appState.isConnected ? L("transfer.detailHint.connected") : L("transfer.detailHint"),
             compact: compact,
             trailing: AnyView(
                 HStack(spacing: 8) {
@@ -186,40 +190,124 @@ private struct TransferDetailPanel: View {
             contentPadding: EdgeInsets(top: compact ? 8 : 12, leading: 18, bottom: compact ? 8 : 12, trailing: 18),
             footerPadding: EdgeInsets(top: 10, leading: 18, bottom: 11, trailing: 18)
         ) {
-            VStack(alignment: .leading, spacing: compact ? 8 : 12) {
-                if plan.entries.isEmpty {
-                    Text(L("transfer.invalidPlan"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.danger)
-                } else {
-                    Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: compact ? 2 : 4) {
-                        ForEach(plan.entries) { entry in
-                            GridRow {
-                                Text(L(entry.labelKey))
-                                    .font(.system(size: 11.5, weight: .regular))
-                                    .foregroundStyle(Color.textSecondary)
-                                    .lineLimit(1)
-                                    .gridColumnAlignment(.leading)
-                                Text(entry.valueText)
-                                    .font(.system(size: 12, weight: .medium))
-                                    .monospacedDigit()
-                                    .foregroundStyle(Color.textPrimary)
-                                    .lineLimit(1)
-                            }
-                        }
+            if appState.isConnected {
+                // Connected: compare the recipe currently stored in the
+                // selected slot with the new recipe from the Recipe Editor.
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: compact ? 6 : 10) {
+                        currentRecipeSection(for: slot)
+                        Rectangle()
+                            .fill(Color.line)
+                            .frame(height: 1)
+                            .accessibilityIdentifier("transfer.recipeDivider")
+                        newRecipeSection(alwaysShowNote: false)
                     }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("transfer.parameterList")
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .scrollIndicators(.hidden)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else {
+                newRecipeSection(alwaysShowNote: true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+    }
 
-                Text(skippedNote(for: plan))
-                    .font(.system(size: 10, weight: .regular))
+    // MARK: Recipe sections
+
+    @ViewBuilder
+    private func currentRecipeSection(for slot: CameraSlot) -> some View {
+        VStack(alignment: .leading, spacing: compact ? 3 : 5) {
+            sectionHeading(LF("transfer.currentRecipeHeading", slot.title), identifier: "transfer.currentRecipeHeading")
+
+            if let slotRecipe = slot.recipe {
+                recipeName(slotRecipe.name, identifier: "transfer.slotRecipeName")
+                if let plan = appState.selectedSlotPlan {
+                    entriesView(for: plan, identifier: "transfer.parameterList")
+                    if !plan.skipped.isEmpty {
+                        skippedNoteView(for: plan, identifier: "transfer.skippedNote")
+                    }
+                } else {
+                    invalidPlanText()
+                }
+            } else {
+                Text(LF("transfer.slotEmptyDetail", slot.title))
+                    .font(.system(size: 12))
                     .foregroundStyle(Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("transfer.skippedNote")
+                    .accessibilityIdentifier("transfer.slotEmptyDetail")
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+    }
+
+    @ViewBuilder
+    private func newRecipeSection(alwaysShowNote: Bool) -> some View {
+        let plan = appState.writePlan
+        VStack(alignment: .leading, spacing: compact ? 3 : 5) {
+            sectionHeading(L("transfer.newRecipeHeading"), identifier: "transfer.newRecipeHeading")
+            recipeName(appState.currentRecipe.name, identifier: "transfer.newRecipeName")
+            entriesView(for: plan, identifier: "transfer.newParameterList")
+            if alwaysShowNote || !plan.skipped.isEmpty {
+                skippedNoteView(for: plan, identifier: "transfer.newSkippedNote")
+            }
+        }
+    }
+
+    private func sectionHeading(_ title: String, identifier: String) -> some View {
+        Text(title)
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(Color.textSecondary)
+            .lineLimit(1)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier(identifier)
+    }
+
+    private func recipeName(_ name: String, identifier: String) -> some View {
+        Text(name)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Color.textPrimary)
+            .lineLimit(2)
+            .accessibilityIdentifier(identifier)
+    }
+
+    @ViewBuilder
+    private func entriesView(for plan: WritePlan, identifier: String) -> some View {
+        if plan.entries.isEmpty {
+            invalidPlanText()
+        } else {
+            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: compact ? 1 : 3) {
+                ForEach(plan.entries) { entry in
+                    GridRow {
+                        Text(L(entry.labelKey))
+                            .font(.system(size: 11.5, weight: .regular))
+                            .foregroundStyle(Color.textSecondary)
+                            .lineLimit(1)
+                            .gridColumnAlignment(.leading)
+                        Text(entry.valueText)
+                            .font(.system(size: 12, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(Color.textPrimary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(identifier)
+        }
+    }
+
+    private func invalidPlanText() -> some View {
+        Text(L("transfer.invalidPlan"))
+            .font(.system(size: 12))
+            .foregroundStyle(Color.danger)
+    }
+
+    private func skippedNoteView(for plan: WritePlan, identifier: String) -> some View {
+        Text(skippedNote(for: plan))
+            .font(.system(size: 10, weight: .regular))
+            .foregroundStyle(Color.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier(identifier)
     }
 
     private func skippedNote(for plan: WritePlan) -> String {
