@@ -34,6 +34,97 @@ final class RecipeStore: @unchecked Sendable {
         return base.appendingPathComponent("FujiRecipeStudio", isDirectory: true)
     }
 
+    // MARK: - Recipe reference images
+
+    /// Per-recipe reference photos live beside the JSON files, named
+    /// `<referenceImageID>.<original extension>`.
+    var referenceImagesDirectory: URL {
+        directory.appendingPathComponent("ReferenceImages", isDirectory: true)
+    }
+
+    @discardableResult
+    func saveReferenceImage(data: Data, id: UUID, fileExtension: String) -> Bool {
+        let fileManager = FileManager.default
+        let dir = referenceImagesDirectory
+        do {
+            try fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
+            deleteReferenceImage(id: id)
+            let ext = Self.sanitizedExtension(fileExtension)
+            let url = dir.appendingPathComponent("\(id.uuidString).\(ext)")
+            try data.write(to: url, options: .atomic)
+            return true
+        } catch {
+            logger.error("Could not save reference image \(id.uuidString, privacy: .public): \(String(describing: error), privacy: .public)")
+            return false
+        }
+    }
+
+    func referenceImageURL(for id: UUID) -> URL? {
+        let dir = referenceImagesDirectory
+        guard let items = try? FileManager.default.contentsOfDirectory(
+            at: dir,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else {
+            return nil
+        }
+        let target = id.uuidString.lowercased()
+        return items.first {
+            $0.deletingPathExtension().lastPathComponent.lowercased() == target
+        }
+    }
+
+    @discardableResult
+    func copyReferenceImage(from sourceID: UUID, to destinationID: UUID) -> Bool {
+        guard sourceID != destinationID,
+              let sourceURL = referenceImageURL(for: sourceID),
+              let data = try? Data(contentsOf: sourceURL) else {
+            return false
+        }
+        return saveReferenceImage(data: data, id: destinationID, fileExtension: sourceURL.pathExtension)
+    }
+
+    func deleteReferenceImage(id: UUID) {
+        let fileManager = FileManager.default
+        let dir = referenceImagesDirectory
+        let target = id.uuidString.lowercased()
+        guard let items = try? fileManager.contentsOfDirectory(
+            at: dir,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else {
+            return
+        }
+        for item in items where item.deletingPathExtension().lastPathComponent.lowercased() == target {
+            try? fileManager.removeItem(at: item)
+        }
+    }
+
+    /// Removes reference image files that no current recipe points at.
+    func deleteUnreferencedReferenceImages(keeping ids: Set<UUID>) {
+        let fileManager = FileManager.default
+        let dir = referenceImagesDirectory
+        guard let items = try? fileManager.contentsOfDirectory(
+            at: dir,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else {
+            return
+        }
+        let kept = Set(ids.map { $0.uuidString.lowercased() })
+        for item in items {
+            let base = item.deletingPathExtension().lastPathComponent.lowercased()
+            guard UUID(uuidString: base) != nil, !kept.contains(base) else { continue }
+            try? fileManager.removeItem(at: item)
+        }
+    }
+
+    private static func sanitizedExtension(_ raw: String) -> String {
+        let cleaned = raw.lowercased().filter { $0.isLetter || $0.isNumber }
+        if cleaned.isEmpty { return "img" }
+        return String(cleaned.prefix(8))
+    }
+
     // MARK: - Loads
 
     func loadRecipes() -> [Recipe] {

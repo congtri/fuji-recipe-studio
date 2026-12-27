@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import CoreGraphics
+import ImageIO
 
 // MARK: - Screens
 
@@ -262,6 +263,11 @@ final class AppState {
         (try? RecipeWriter.plan(for: currentRecipe, generation: editorGeneration)) != nil
     }
 
+    /// Local file URL of the current recipe's reference image, when set.
+    var currentReferenceImageURL: URL? {
+        currentRecipe.referenceImageID.flatMap { store.referenceImageURL(for: $0) }
+    }
+
     // MARK: Helpers
 
     func value(for key: ParameterKey) -> ParameterValue {
@@ -430,6 +436,54 @@ final class AppState {
         }
     }
 
+    // MARK: Reference image
+
+    /// Copies a user-selected image into the store and assigns it to the
+    /// current recipe as its reference (final-result) image. The recipe is
+    /// marked dirty so Save persists the new `referenceImageID`.
+    @discardableResult
+    func setReferenceImage(from url: URL) -> Bool {
+        let didStart = url.startAccessingSecurityScopedResource()
+        defer { if didStart { url.stopAccessingSecurityScopedResource() } }
+
+        guard let data = try? Data(contentsOf: url),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetCount(source) > 0,
+              CGImageSourceCreateImageAtIndex(source, 0, nil) != nil else {
+            return false
+        }
+
+        let id = UUID()
+        guard store.saveReferenceImage(data: data, id: id, fileExtension: url.pathExtension) else {
+            return false
+        }
+        currentRecipe.referenceImageID = id
+        recomputeDirty()
+        return true
+    }
+
+    /// Switches the preview between live rendering and final reference image.
+    func setPreviewMode(_ mode: PreviewMode) {
+        guard currentRecipe.previewMode != mode else { return }
+        currentRecipe.previewMode = mode
+        recomputeDirty()
+    }
+
+    /// Returns the current recipe to the generated live sample preview.
+    func clearReferenceImage() {
+        guard currentRecipe.referenceImageID != nil || currentRecipe.previewMode != .live else { return }
+        currentRecipe.referenceImageID = nil
+        currentRecipe.previewMode = .live
+        recomputeDirty()
+    }
+
+    private func cleanupReferenceImages() {
+        var keep = Set(recipes.compactMap(\.referenceImageID))
+        if let id = currentRecipe.referenceImageID { keep.insert(id) }
+        if let id = savedSnapshot.referenceImageID { keep.insert(id) }
+        store.deleteUnreferencedReferenceImages(keeping: keep)
+    }
+
     // MARK: Recipe lifecycle
 
     func save() {
@@ -446,6 +500,7 @@ final class AppState {
         modelChangedSinceSave = false
         isDirty = false
         coalescer.reset()
+        cleanupReferenceImages()
         scheduleSaveRecipes()
     }
 
@@ -457,6 +512,7 @@ final class AppState {
         modelChangedSinceSave = false
         isDirty = false
         coalescer.reset()
+        cleanupReferenceImages()
     }
 
     func requestOpen(_ recipe: Recipe) {
@@ -512,6 +568,7 @@ final class AppState {
         selectedRecipeID = target.id
         normalizeGenerationForCurrentRecipe()
         screen = .editor
+        cleanupReferenceImages()
     }
 
     private func performNewRecipe() {
@@ -523,6 +580,7 @@ final class AppState {
         coalescer.reset()
         selectedRecipeID = nil
         screen = .editor
+        cleanupReferenceImages()
     }
 
     @discardableResult
@@ -536,6 +594,10 @@ final class AppState {
             base = recipe
         }
         let now = Date()
+        let copiedReferenceID: UUID? = base.referenceImageID.flatMap { oldID in
+            let newID = UUID()
+            return store.copyReferenceImage(from: oldID, to: newID) ? newID : nil
+        }
         let copy = Recipe(
             id: UUID(),
             name: base.name + L("recipe.copySuffix"),
@@ -543,7 +605,9 @@ final class AppState {
             parameters: base.parameters,
             createdAt: now,
             updatedAt: now,
-            cameraModel: base.cameraModel
+            cameraModel: base.cameraModel,
+            referenceImageID: copiedReferenceID,
+            previewMode: base.previewMode
         )
         if let index = recipes.firstIndex(where: { $0.id == recipe.id }) {
             recipes.insert(copy, at: index + 1)
@@ -571,6 +635,7 @@ final class AppState {
         if selectedRecipeID == recipe.id {
             selectedRecipeID = nil
         }
+        cleanupReferenceImages()
         scheduleSaveRecipes()
     }
 
@@ -623,6 +688,8 @@ final class AppState {
             var recipe = try decoder.decode(Recipe.self, from: rawData)
 
             recipe.id = UUID()
+            recipe.referenceImageID = nil
+            recipe.previewMode = .live
             let now = Date()
             recipe.createdAt = now
             recipe.updatedAt = now

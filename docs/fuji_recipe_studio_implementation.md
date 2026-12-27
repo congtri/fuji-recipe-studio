@@ -589,6 +589,8 @@ Text when something is skipped: "Skipped because this camera model does not supp
 - Do not claim the approximation matches camera output.
 - Render on a background actor. Throttle to 50 ms during drags. Cache the last result.
 - Setting `previewQuality` to `.accurate` may use a higher-resolution sample. Setting `showGrainInPreview` to off removes the grain overlay.
+- **Recipe preview mode and custom photo:** `Recipe.previewMode` is `.live` or `.reference` (default `.live`, unknown values decode as `.live`) and `Recipe.referenceImageID` optionally points to a copied custom image in `ReferenceImages/<uuid>.<ext>`. The preview header shows a sliding **Live | Reference** toggle; switching it updates `previewMode` and marks the recipe dirty. In Live mode the renderer applies the recipe approximation and white-balance shift to the current source image: the copied custom photo when `referenceImageID` is set and the file exists, otherwise the selected bundled sample (`PreviewRequest.customImageURL` selects the source, and `CIImage(contentsOf:options:)` applies orientation). In Reference mode the preview skips rendering and displays the selected image unmodified (custom photo if present, otherwise the raw sample) with the "REFERENCE PHOTO" tag and reference hint.
+- **Change photo** opens `NSOpenPanel` restricted to images (`UTType.image`), validates that ImageIO can decode the selection, copies it into the store, assigns a new ID to the current recipe, and marks the recipe dirty; it keeps the active Live/Reference mode. When a custom photo is set, the thumbnail row shows that photo, a mode-specific caption, and a "Use sample" button that clears `referenceImageID`, resets `previewMode` to `.live`, and returns to the sample preview. Save persists the ID and mode and removes unreferenced image files; Reset restores the saved snapshot (including mode/photo); Duplicate copies the image under a new ID and keeps the mode; Import clears `referenceImageID` and resets `previewMode` to `.live` because a recipe JSON file does not carry another machine's local image. If the referenced file is missing, Live mode falls back to the sample renderer.
 
 ---
 
@@ -604,6 +606,7 @@ Text when something is skipped: "Skipped because this camera model does not supp
 | `profiles.json` | `[CameraProfile]` |
 | `settings.json` | `AppSettings` |
 | `library.json` | `[LibraryItem]`; ships as bundled read-only data, copied on first launch |
+| `ReferenceImages/<uuid>.<ext>` | Per-recipe custom photos referenced by `Recipe.referenceImageID`; used live or as a reference according to `Recipe.previewMode`; unreferenced files are cleaned up on save/revert/delete |
 
 ### 10.2 Rules
 - Write atomically (`Data.write(options: .atomic)`).

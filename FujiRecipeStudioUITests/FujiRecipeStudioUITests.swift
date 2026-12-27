@@ -465,6 +465,34 @@ final class FujiRecipeStudioUITests: XCTestCase {
         return color.redComponent < 0.35 && color.greenComponent < 0.35 && color.blueComponent < 0.4
     }
 
+    // MARK: - 12. Preview mode toggle and Change photo are clickable
+
+    func testPreviewHeaderControlsRespondToClicks() {
+        let reference = element("editor.previewMode.reference")
+        waitFor(reference)
+        XCTAssertFalse(reference.isSelected, "Live mode should be selected by default")
+        reference.click()
+        XCTAssertTrue(waitUntil(timeout: 3) { reference.isSelected }, "Reference mode toggle should respond to clicks")
+
+        let preview = element("editor.previewImage")
+        waitFor(preview)
+        XCTAssertTrue(text(of: preview).contains("Reference image"),
+                      "Preview should announce reference mode, got '\(text(of: preview))'")
+
+        let changePhoto = element("editor.changePhoto")
+        waitFor(changePhoto)
+        changePhoto.click()
+        let cancel = app.sheets.buttons["Cancel"].firstMatch
+        waitFor(cancel, timeout: 8, "Change photo panel Cancel button")
+        cancel.click()
+        XCTAssertTrue(waitUntil(timeout: 5) { !cancel.exists }, "Change photo panel should close after Cancel")
+
+        let live = element("editor.previewMode.live")
+        waitFor(live)
+        live.click()
+        XCTAssertTrue(waitUntil(timeout: 3) { live.isSelected }, "Live mode toggle should respond to clicks")
+    }
+
     // MARK: - 11. Import cancel keeps the topbar anchored
 
     func testImportCancelKeepsTopbarAnchored() {

@@ -5,7 +5,10 @@ import Foundation
 
 /// Everything that influences one preview render.
 struct PreviewRequest: Equatable, Sendable {
+    /// Bundled sample used when `customImageURL` is nil.
     let sampleName: String
+    /// Recipe-specific photo used as the live-preview input instead of the sample.
+    let customImageURL: URL?
     let filmSimulation: FilmSimulation
     let parameters: RecipeParameters
     let quality: PreviewQuality
@@ -40,7 +43,11 @@ actor PreviewRenderer {
     // MARK: - Filter pipeline
 
     private func makeOutputImage(for request: PreviewRequest) -> CIImage? {
-        guard let base = sourceImage(named: request.sampleName, quality: request.quality) else { return nil }
+        guard let base = sourceImage(
+            named: request.sampleName,
+            customImageURL: request.customImageURL,
+            quality: request.quality
+        ) else { return nil }
         let extent = base.extent
         let params = request.parameters
         let film = request.filmSimulation
@@ -207,16 +214,26 @@ actor PreviewRenderer {
 
     // MARK: - Source loading
 
-    private func sourceImage(named name: String, quality: PreviewQuality) -> CIImage? {
-        if let cached = sourceCache[name] {
-            let scale: CGFloat = quality == .accurate ? 1.0 : 0.7
-            return cached.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+    private func sourceImage(named name: String, customImageURL: URL?, quality: PreviewQuality) -> CIImage? {
+        let cacheKey = customImageURL?.path ?? name
+        if let cached = sourceCache[cacheKey] {
+            return scaled(cached, quality: quality)
         }
-        let url = Bundle.main.url(forResource: name, withExtension: "jpg")
+        let url = customImageURL ?? sampleURL(named: name)
+        guard let url, let image = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]) else {
+            return nil
+        }
+        sourceCache[cacheKey] = image
+        return scaled(image, quality: quality)
+    }
+
+    private func sampleURL(named name: String) -> URL? {
+        Bundle.main.url(forResource: name, withExtension: "jpg")
             ?? Bundle.main.url(forResource: name, withExtension: "jpg", subdirectory: "SampleImages")
             ?? Bundle.main.url(forResource: name, withExtension: "png")
-        guard let url, let image = CIImage(contentsOf: url) else { return nil }
-        sourceCache[name] = image
+    }
+
+    private func scaled(_ image: CIImage, quality: PreviewQuality) -> CIImage {
         let scale: CGFloat = quality == .accurate ? 1.0 : 0.7
         return image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
     }

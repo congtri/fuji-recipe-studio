@@ -663,6 +663,136 @@ final class AppStateTests: XCTestCase {
         XCTAssertEqual(state.connectedModel, .xt4)
     }
 
+    // MARK: - Reference image
+
+    func testReferenceImageSetSaveRevertClearAndCleanup() throws {
+        let (state, directory) = makeState()
+        let imageData = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAFElEQVR4nGM8Fm3HgA0wYRWlkwQAz44Ba/qjNpoAAAAASUVORK5CYII=")!
+        let sourceA = directory.appendingPathComponent("a.png")
+        let sourceB = directory.appendingPathComponent("b.png")
+        try imageData.write(to: sourceA)
+        try imageData.write(to: sourceB)
+
+        XCTAssertNil(state.currentRecipe.referenceImageID)
+        XCTAssertNil(state.currentReferenceImageURL)
+
+        // Setting copies the source into the store and marks the recipe dirty.
+        XCTAssertTrue(state.setReferenceImage(from: sourceA))
+        let firstID = try XCTUnwrap(state.currentRecipe.referenceImageID)
+        let firstURL = try XCTUnwrap(state.currentReferenceImageURL)
+        XCTAssertTrue(state.isDirty)
+        XCTAssertEqual(try Data(contentsOf: firstURL), imageData)
+
+        // Saving persists the reference ID in recipes.json.
+        state.save()
+        XCTAssertFalse(state.isDirty)
+        XCTAssertEqual(state.recipes[0].referenceImageID, firstID)
+        state.flushPendingSaves()
+        let reloaded = RecipeStore(directory: directory).loadRecipes()
+        XCTAssertEqual(reloaded[0].referenceImageID, firstID)
+
+        // Replacing then reverting restores the saved image and removes the
+        // unsaved replacement file.
+        XCTAssertTrue(state.setReferenceImage(from: sourceB))
+        let secondID = try XCTUnwrap(state.currentRecipe.referenceImageID)
+        XCTAssertNotEqual(secondID, firstID)
+        XCTAssertTrue(state.isDirty)
+        state.revert()
+        XCTAssertEqual(state.currentRecipe.referenceImageID, firstID)
+        XCTAssertEqual(state.currentReferenceImageURL, firstURL)
+        XCTAssertFalse(state.isDirty)
+        XCTAssertNil(state.store.referenceImageURL(for: secondID))
+
+        // Clearing switches back to the live sample preview; reverting restores it.
+        state.setPreviewMode(.reference)
+        state.clearReferenceImage()
+        XCTAssertNil(state.currentRecipe.referenceImageID)
+        XCTAssertNil(state.currentReferenceImageURL)
+        XCTAssertEqual(state.currentRecipe.previewMode, .live)
+        XCTAssertTrue(state.isDirty)
+        state.revert()
+        XCTAssertEqual(state.currentRecipe.referenceImageID, firstID)
+
+        // Saving without a reference removes the now-unreferenced file.
+        state.clearReferenceImage()
+        state.save()
+        XCTAssertNil(state.currentRecipe.referenceImageID)
+        XCTAssertNil(state.store.referenceImageURL(for: firstID))
+    }
+
+    func testPreviewModeSwitchMarksDirtyAndPersistsWithRecipe() throws {
+        let (state, directory) = makeState()
+        XCTAssertEqual(state.currentRecipe.previewMode, .live)
+        XCTAssertFalse(state.isDirty)
+
+        state.setPreviewMode(.reference)
+        XCTAssertEqual(state.currentRecipe.previewMode, .reference)
+        XCTAssertTrue(state.isDirty)
+
+        state.save()
+        XCTAssertFalse(state.isDirty)
+        state.flushPendingSaves()
+        let reloaded = RecipeStore(directory: directory).loadRecipes()
+        XCTAssertEqual(reloaded[0].previewMode, .reference)
+
+        state.setPreviewMode(.live)
+        XCTAssertTrue(state.isDirty)
+        state.revert()
+        XCTAssertEqual(state.currentRecipe.previewMode, .reference)
+        XCTAssertFalse(state.isDirty)
+    }
+
+    func testInvalidReferenceImageIsRejected() throws {
+        let (state, directory) = makeState()
+        let badURL = directory.appendingPathComponent("not-an-image.png")
+        try Data("not an image".utf8).write(to: badURL)
+
+        XCTAssertFalse(state.setReferenceImage(from: badURL))
+        XCTAssertNil(state.currentRecipe.referenceImageID)
+        XCTAssertFalse(state.isDirty)
+    }
+
+    func testDuplicateRecipeCopiesReferenceImageWithNewID() throws {
+        let (state, directory) = makeState()
+        let imageData = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAFElEQVR4nGM8Fm3HgA0wYRWlkwQAz44Ba/qjNpoAAAAASUVORK5CYII=")!
+        let source = directory.appendingPathComponent("ref.png")
+        try imageData.write(to: source)
+
+        XCTAssertTrue(state.setReferenceImage(from: source))
+        state.setPreviewMode(.reference)
+        state.save()
+        let original = state.recipes[0]
+        let originalID = try XCTUnwrap(original.referenceImageID)
+
+        let copy = state.duplicate(original)
+        let copyID = try XCTUnwrap(copy.referenceImageID)
+        XCTAssertNotEqual(copyID, originalID)
+        XCTAssertEqual(copy.previewMode, .reference)
+        let copyURL = try XCTUnwrap(state.store.referenceImageURL(for: copyID))
+        XCTAssertEqual(try Data(contentsOf: copyURL), imageData)
+        XCTAssertNotNil(state.store.referenceImageURL(for: originalID))
+    }
+
+    func testImportRecipeDropsReferenceImageID() throws {
+        let (state, directory) = makeState()
+        let imported = Recipe(
+            name: "Shared Look",
+            filmSimulation: .velvia,
+            referenceImageID: UUID(),
+            previewMode: .reference
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let url = directory.appendingPathComponent("shared.json")
+        try encoder.encode(imported).write(to: url)
+
+        state.importRecipe(from: url)
+        XCTAssertNil(state.importErrorMessage)
+        XCTAssertEqual(state.currentRecipe.name, "Shared Look")
+        XCTAssertNil(state.currentRecipe.referenceImageID, "A shared recipe JSON cannot carry another machine's local image file")
+        XCTAssertEqual(state.currentRecipe.previewMode, .live)
+    }
+
     // MARK: - Import & persistence
 
     func testImportRecipeFromJSONFile() throws {

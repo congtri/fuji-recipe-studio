@@ -89,6 +89,63 @@ final class PersistenceTests: XCTestCase {
         XCTAssertLessThan(recipe.createdAt, recipe.updatedAt)
     }
 
+    func testRecipeReferenceImageIDRoundTripsAndDefaultsToNil() throws {
+        let legacyJSON = """
+        {
+          "name": "Legacy",
+          "filmSimulation": "Classic Chrome",
+          "parameters": {},
+          "createdAt": "2026-01-02T03:04:05Z",
+          "updatedAt": "2026-01-02T03:04:05Z",
+          "cameraModel": "xt4"
+        }
+        """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let legacy = try decoder.decode(Recipe.self, from: Data(legacyJSON.utf8))
+        XCTAssertNil(legacy.referenceImageID)
+        XCTAssertEqual(legacy.previewMode, .live)
+
+        let referenceID = UUID()
+        let recipe = Recipe(
+            name: "With Reference",
+            referenceImageID: referenceID,
+            previewMode: .reference
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(recipe)
+        let decoded = try decoder.decode(Recipe.self, from: data)
+        XCTAssertEqual(decoded.referenceImageID, referenceID)
+        XCTAssertEqual(decoded.previewMode, .reference)
+    }
+
+    func testRecipeStoreSavesCopiesAndDeletesReferenceImages() throws {
+        let directory = makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = RecipeStore(directory: directory)
+        let imageData = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAFElEQVR4nGM8Fm3HgA0wYRWlkwQAz44Ba/qjNpoAAAAASUVORK5CYII=")!
+        let firstID = UUID()
+        let secondID = UUID()
+
+        XCTAssertTrue(store.saveReferenceImage(data: imageData, id: firstID, fileExtension: "PNG"))
+        let firstURL = try XCTUnwrap(store.referenceImageURL(for: firstID))
+        XCTAssertEqual(firstURL.pathExtension, "png", "Extensions are sanitized to lowercase")
+        XCTAssertEqual(try Data(contentsOf: firstURL), imageData)
+
+        XCTAssertTrue(store.copyReferenceImage(from: firstID, to: secondID))
+        let secondURL = try XCTUnwrap(store.referenceImageURL(for: secondID))
+        XCTAssertNotEqual(firstURL, secondURL)
+        XCTAssertEqual(try Data(contentsOf: secondURL), imageData)
+
+        store.deleteReferenceImage(id: firstID)
+        XCTAssertNil(store.referenceImageURL(for: firstID))
+        XCTAssertNotNil(store.referenceImageURL(for: secondID))
+
+        store.deleteUnreferencedReferenceImages(keeping: [])
+        XCTAssertNil(store.referenceImageURL(for: secondID))
+    }
+
     func testAppSettingsDecodingFallsBackForUnknownEnums() throws {
         let json = """
         {

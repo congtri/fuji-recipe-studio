@@ -45,6 +45,10 @@ T = {
         "Preview is illustrative · rendering may differ from camera JPEG",
         "Hình xem trước chỉ mang tính minh họa · kết quả có thể khác JPEG từ máy ảnh",
     ),
+    "editor.preview.referenceHint": (
+        "Reference image · shows the final result for this recipe",
+        "Ảnh tham chiếu · hiển thị kết quả cuối cùng cho công thức này",
+    ),
     "editor.preview.title": ("Image preview", "Xem trước hình ảnh"),
     "editor.settings.hint": (
         "Select a camera model to show supported settings",
@@ -197,6 +201,24 @@ T = {
     "preview.tag": ("LIVE RECIPE PREVIEW", "XEM TRƯỚC CÔNG THỨC TRỰC TIẾP"),
     "preview.sampleCaption": ("Sample image %02ld / %02ld", "Ảnh mẫu %02ld / %02ld"),
     "preview.thumbnailLabel": ("Sample image %ld", "Ảnh mẫu %ld"),
+    "preview.modeLabel": ("Preview mode", "Chế độ xem trước"),
+    "preview.mode.live": ("Live", "Trực tiếp"),
+    "preview.mode.reference": ("Reference", "Tham chiếu"),
+    "preview.liveCustomCaption": (
+        "Live preview from custom photo",
+        "Xem trước trực tiếp từ ảnh tùy chỉnh",
+    ),
+    "preview.referenceTag": ("REFERENCE PHOTO", "ẢNH THAM CHIẾU"),
+    "preview.referenceCaption": ("Reference image for this recipe", "Ảnh tham chiếu cho công thức này"),
+    "preview.referenceAccessibilityLabel": ("Reference image", "Ảnh tham chiếu"),
+    "preview.useSample": ("Use sample", "Dùng ảnh mẫu"),
+    "preview.referenceErrorTitle": ("Could not use image", "Không thể dùng ảnh"),
+    "preview.referencePickerPrompt": ("Use image", "Dùng ảnh"),
+    "preview.referencePickerTitle": ("Choose a reference image", "Chọn ảnh tham chiếu"),
+    "preview.referenceSetFailed": (
+        "The selected file could not be used as a reference image.",
+        "Không thể dùng tệp đã chọn làm ảnh tham chiếu.",
+    ),
 
     # Undo
     "undo.action.parameter": ("Change %@", "Thay đổi %@"),

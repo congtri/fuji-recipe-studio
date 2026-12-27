@@ -1,5 +1,15 @@
 import Foundation
 
+/// How the recipe preview treats its selected image.
+enum PreviewMode: String, Codable, CaseIterable, Identifiable, Sendable {
+    /// Apply the recipe settings and white-balance shift to the image.
+    case live
+    /// Show the image as a final result without applying recipe settings.
+    case reference
+
+    var id: String { rawValue }
+}
+
 struct Recipe: Identifiable, Codable, Equatable, Sendable {
     var id: UUID
     var name: String
@@ -10,6 +20,12 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
     /// The camera the recipe was created for (shown in the My Recipes table
     /// and copied from the first compatible model when added from the library).
     var cameraModel: CameraModel
+    /// Identifier of the custom photo selected for this recipe, if any. The
+    /// image bytes live beside the JSON store in `ReferenceImages/`. It is
+    /// rendered live or shown as a reference according to `previewMode`.
+    var referenceImageID: UUID?
+    /// Whether the preview image is a live rendering or a final reference.
+    var previewMode: PreviewMode
 
     init(
         id: UUID = UUID(),
@@ -18,7 +34,9 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         parameters: RecipeParameters = RecipeParameters(),
         createdAt: Date = Date(),
         updatedAt: Date = Date(),
-        cameraModel: CameraModel = .xt4
+        cameraModel: CameraModel = .xt4,
+        referenceImageID: UUID? = nil,
+        previewMode: PreviewMode = .live
     ) {
         self.id = id
         self.name = name
@@ -27,10 +45,12 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.cameraModel = cameraModel
+        self.referenceImageID = referenceImageID
+        self.previewMode = previewMode
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, filmSimulation, parameters, createdAt, updatedAt, cameraModel
+        case id, name, filmSimulation, parameters, createdAt, updatedAt, cameraModel, referenceImageID, previewMode
     }
 
     init(from decoder: Decoder) throws {
@@ -45,6 +65,8 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         createdAt = created ?? Date()
         updatedAt = updated ?? createdAt
         cameraModel = (try? c.decode(CameraModel.self, forKey: .cameraModel)) ?? .xt4
+        referenceImageID = try? c.decode(UUID.self, forKey: .referenceImageID)
+        previewMode = (try? c.decode(PreviewMode.self, forKey: .previewMode)) ?? .live
     }
 
     func value(for key: ParameterKey) -> ParameterValue {

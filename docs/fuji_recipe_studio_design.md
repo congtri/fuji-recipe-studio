@@ -191,10 +191,13 @@ The static layer (background, gradients, 361 dots, axes, frame) is drawn with a 
 
 ### 4.6 Preview card
 - Rounded 10 pt image area filling the panel body width. Minimum height 200 pt; grows to fill the panel.
-- Image: a sample photo, scaled to fill, centered at 48% vertically. Apply a light vertical gradient overlay (top: 2% black, bottom: 28% black) for text legibility.
-- Tag, top-left: "LIVE RECIPE PREVIEW" in 10 pt uppercase, white on dark translucent rounded rectangle (6 pt radius), with a material blur.
-- Title block, bottom-left: recipe name in 18 pt bold white, with one line of description in 11 pt white at 85% opacity. Soft text shadow.
-- Below the image: a row of three thumbnails (42×32 pt, 6 pt radius). The selected thumbnail has an accent border. A caption at the right: "Sample image 01 / 03", 10 pt tertiary.
+- Header trailing controls: a sliding two-state capsule toggle **Live | Reference** followed by the bordered "Change photo" button. Live is selected by default. Switching mode marks the recipe dirty and persists with Save.
+- **Live mode:** the selected image is rendered with the recipe approximation (film simulation, parameters, white-balance shift, grain) and scaled to fill using its own aspect ratio (samples use 1.6), centered at 48% vertically. The selected image is the recipe's custom photo when one is set; otherwise it is the chosen bundled sample. Tag, top-left: "LIVE RECIPE PREVIEW" in 10 pt uppercase, white on dark translucent rounded rectangle (6 pt radius), with a material blur. Panel hint: "Preview is illustrative · rendering may differ from camera JPEG".
+- **Reference mode:** the selected image (custom photo if set, otherwise the current sample) is shown unmodified as the final result; no recipe settings or white-balance shift are applied. Tag: "REFERENCE PHOTO". Panel hint: "Reference image · shows the final result for this recipe".
+- Both modes: apply a light vertical gradient overlay (top: 2% black, bottom: 28% black) for text legibility. Title block, bottom-left: recipe name in 18 pt bold white, with one line of description in 11 pt white at 85% opacity. Soft text shadow.
+- **Change photo (per recipe):** opens an image picker and copies the chosen image into the recipe's local image store, marking the recipe dirty. The chosen image is used in whichever mode is active, so the user can switch between live rendering and the untouched reference for the same photo.
+- Below the image: when no custom photo is set, show three sample thumbnails (42×32 pt, 6 pt radius; selected has an accent border) and "Sample image 01 / 03". When a custom photo is set, replace the thumbnails with a 42×32 thumbnail of that photo, the caption "Live preview from custom photo" (Live mode) or "Reference image for this recipe" (Reference mode), and a "Use sample" small bordered button that clears the custom photo and returns to Live mode with samples.
+- Saving persists the custom photo and mode; Reset reverts to the last saved snapshot; Duplicating a recipe copies its custom photo and mode.
 
 ### 4.7 Status pill
 - Capsule, 12 pt text, 7 pt × 11 pt padding.
@@ -270,7 +273,7 @@ Layout: horizontal split. Left column: preview on top, WB Shift at the bottom, e
 The gap between the left and right columns and the gap between the preview and WB Shift panels are both `Spacing.area` (10 pt at windows ≥1440 pt wide, 8 pt below). The Recipe settings column is 30% narrower than the original concept layout, and the left column is wider by the same amount. Widths are computed from `available = innerWidth − gap` where `gap = Spacing.area`: `baseLeft = min(max(400, available × 0.44), 640)`, `baseRight = available − baseLeft`, then `right = baseRight × 0.70` and `left = available − right`. The camera model dropdown in the recipe settings header is 228 pt in wide columns, 186 pt when the column is 430–599 pt wide, and 158 pt below 430 pt; the hint wraps up to three lines in this panel so it is never truncated.
 
 **Left column**
-- Top half: Image Preview panel (section 4.6), header with title "Image preview", hint "Preview is illustrative · rendering may differ from camera JPEG", and a "Change photo" bordered button on the right.
+- Top half: Image Preview panel (section 4.6), header with title "Image preview", hint "Preview is illustrative · rendering may differ from camera JPEG" in Live mode (replaced by "Reference image · shows the final result for this recipe" in Reference mode), and trailing controls: Live | Reference sliding toggle and a "Change photo" bordered button.
 - Bottom half: WB Shift panel.
   - Header: title "WB Shift (R / B)" (with explanation tooltip), hint "Adjust warm/cool color", and the current values on the right, formatted as "R: +3   B: −4".
   - Body, top to bottom:
