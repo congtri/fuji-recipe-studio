@@ -79,6 +79,14 @@ xcodebuild test \
 
 No camera is required. To run with the in-memory demo transport instead of probing USB for a real camera, set `FUJI_RECIPE_STUDIO_TRANSPORT=stub` in the scheme's environment variables. UI tests use this automatically.
 
+## License
+
+This project's source code is licensed under the [MIT License](LICENSE).
+
+The proprietary FUJIFILM X Series and GFX System Digital Camera Control SDK is
+not part of this repository and is not covered by the MIT License. Its use is
+governed by Fujifilm's End User License Agreement.
+
 ## Project files
 
 - `FujiRecipeStudio/` — app source, features, services, and resources
