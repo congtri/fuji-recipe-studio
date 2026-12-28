@@ -201,4 +201,74 @@ final class RecipeLibraryCarouselTests: XCTestCase {
         }
         XCTAssertEqual(RecipeLibraryCardLayout.imageDecodePixelSize, 1024)
     }
+
+    func testGridAutoFitsBothRowsWithinAvailableHeightWhileKeepingFourByThreeImages() {
+        let containerWidth: CGFloat = 1026
+        let gap: CGFloat = 8
+        let padding = RecipeLibraryCardLayout.gridVerticalPadding * 2
+
+        // With plenty of height, cards use the full width-derived layout.
+        let natural = RecipeLibraryCardLayout.metrics(
+            containerWidth: containerWidth,
+            containerHeight: 900,
+            itemCount: 5,
+            gap: gap
+        )
+        let expectedCardWidth = RecipeLibraryCardLayout.cardWidth(
+            containerWidth: containerWidth,
+            horizontalPadding: RecipeLibraryCardLayout.gridHorizontalPadding,
+            gap: gap
+        )
+        XCTAssertEqual(natural.rowCount, 2)
+        XCTAssertEqual(natural.cardWidth, expectedCardWidth, accuracy: 0.0001)
+        XCTAssertEqual(
+            natural.imageHeight,
+            RecipeLibraryCardLayout.imageHeight(forCardWidth: expectedCardWidth),
+            accuracy: 0.0001
+        )
+
+        // A shorter window shrinks cards proportionally instead of clipping
+        // or scrolling the second row.
+        let naturalTotal = natural.cardHeight * 2 + gap + padding
+        let shortHeight = naturalTotal - 60
+        let fitted = RecipeLibraryCardLayout.metrics(
+            containerWidth: containerWidth,
+            containerHeight: shortHeight,
+            itemCount: 5,
+            gap: gap
+        )
+        XCTAssertEqual(fitted.rowCount, 2)
+        XCTAssertLessThan(fitted.cardWidth, natural.cardWidth)
+        XCTAssertLessThan(fitted.imageHeight, natural.imageHeight)
+        XCTAssertEqual(
+            fitted.cardHeight * 2 + gap + padding,
+            shortHeight,
+            accuracy: 0.001,
+            "The two rows should fill the available height exactly"
+        )
+        let imageWidth = fitted.cardWidth - RecipeLibraryCardLayout.cardPadding * 2
+        XCTAssertEqual(imageWidth / fitted.imageHeight, 4.0 / 3.0, accuracy: 0.0001)
+        XCTAssertLessThanOrEqual(fitted.cardWidth, expectedCardWidth)
+
+        // One row only reserves one row of height.
+        let singleRow = RecipeLibraryCardLayout.metrics(
+            containerWidth: containerWidth,
+            containerHeight: 900,
+            itemCount: 3,
+            gap: gap
+        )
+        XCTAssertEqual(singleRow.rowCount, 1)
+        XCTAssertEqual(singleRow.cardWidth, expectedCardWidth, accuracy: 0.0001)
+
+        // Degenerate heights never produce negative sizes.
+        let tiny = RecipeLibraryCardLayout.metrics(
+            containerWidth: containerWidth,
+            containerHeight: 10,
+            itemCount: 6,
+            gap: gap
+        )
+        XCTAssertEqual(tiny.rowCount, 2)
+        XCTAssertEqual(tiny.imageHeight, 0)
+        XCTAssertGreaterThanOrEqual(tiny.cardWidth, 0)
+    }
 }

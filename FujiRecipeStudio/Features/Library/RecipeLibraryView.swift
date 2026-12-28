@@ -97,6 +97,14 @@ enum RecipeLibraryCardLayout {
     static let infoHeight: CGFloat = 34
     /// Display decoding size for carousel images (about 2× the largest card width).
     static let imageDecodePixelSize = 1024
+    static let gridHorizontalPadding: CGFloat = 17
+    static let gridVerticalPadding: CGFloat = 8
+
+    /// Everything in a card except the image itself: outer padding, the gap
+    /// below the image and the fixed info row.
+    static var cardChromeHeight: CGFloat {
+        cardPadding * 2 + imageToInfoSpacing + infoHeight
+    }
 
     static func cardWidth(containerWidth: CGFloat, horizontalPadding: CGFloat, gap: CGFloat) -> CGFloat {
         let columns = CGFloat(RecipeLibraryPagination.columns)
@@ -111,6 +119,53 @@ enum RecipeLibraryCardLayout {
     /// Total card height: padding + image + spacing + info block + padding.
     static func cardHeight(forCardWidth cardWidth: CGFloat) -> CGFloat {
         cardPadding + imageHeight(forCardWidth: cardWidth) + imageToInfoSpacing + infoHeight + cardPadding
+    }
+
+    /// Card metrics for a page of recipes. Cards keep their 4:3 image ratio:
+    /// when the window is too short for the width-derived cards to fit both
+    /// rows, the cards shrink proportionally so the whole page is visible
+    /// without scrolling.
+    struct GridMetrics: Equatable {
+        let cardWidth: CGFloat
+        let imageHeight: CGFloat
+        let cardHeight: CGFloat
+        let rowCount: Int
+    }
+
+    static func rowCount(itemCount: Int) -> Int {
+        guard itemCount > 0 else { return 1 }
+        let rows = (itemCount + RecipeLibraryPagination.columns - 1) / RecipeLibraryPagination.columns
+        return min(max(1, rows), RecipeLibraryPagination.rows)
+    }
+
+    static func metrics(
+        containerWidth: CGFloat,
+        containerHeight: CGFloat,
+        itemCount: Int,
+        gap: CGFloat
+    ) -> GridMetrics {
+        let rows = rowCount(itemCount: itemCount)
+        let naturalCardWidth = cardWidth(
+            containerWidth: containerWidth,
+            horizontalPadding: gridHorizontalPadding,
+            gap: gap
+        )
+        let naturalImageHeight = imageHeight(forCardWidth: naturalCardWidth)
+
+        let verticalOverhead = gridVerticalPadding * 2 + gap * CGFloat(rows - 1)
+        let availableCardHeight = max(0, (containerHeight - verticalOverhead) / CGFloat(rows))
+        let availableImageHeight = max(0, availableCardHeight - cardChromeHeight)
+        let fittedImageHeight = min(naturalImageHeight, availableImageHeight)
+        let heightDrivenCardWidth = fittedImageHeight * 4 / 3 + cardPadding * 2
+        let fittedCardWidth = min(naturalCardWidth, heightDrivenCardWidth)
+        let fittedCardHeight = fittedCardWidth > 0 ? fittedImageHeight + cardChromeHeight : 0
+
+        return GridMetrics(
+            cardWidth: fittedCardWidth,
+            imageHeight: fittedImageHeight,
+            cardHeight: fittedCardHeight,
+            rowCount: rows
+        )
     }
 }
 
@@ -294,40 +349,42 @@ struct RecipeLibraryView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             GeometryReader { geometry in
-                let horizontal: CGFloat = 17
-                let top: CGFloat = 8
-                let bottom: CGFloat = 8
+                let top = RecipeLibraryCardLayout.gridVerticalPadding
+                let bottom = RecipeLibraryCardLayout.gridVerticalPadding
                 // Shared area spacing token between the cards of the grid.
                 let gap: CGFloat = appState.areaSpacing
-                let cardWidth = RecipeLibraryCardLayout.cardWidth(
+                let metrics = RecipeLibraryCardLayout.metrics(
                     containerWidth: geometry.size.width,
-                    horizontalPadding: horizontal,
+                    containerHeight: geometry.size.height,
+                    itemCount: recipes.count,
                     gap: gap
                 )
-                let imageHeight = RecipeLibraryCardLayout.imageHeight(forCardWidth: cardWidth)
+                let gridWidth = max(
+                    0,
+                    metrics.cardWidth * CGFloat(RecipeLibraryPagination.columns)
+                        + gap * CGFloat(RecipeLibraryPagination.columns - 1)
+                )
                 let columns = Array(
-                    repeating: GridItem(.flexible(minimum: 0, maximum: .infinity), spacing: gap, alignment: .top),
+                    repeating: GridItem(.fixed(metrics.cardWidth), spacing: gap, alignment: .top),
                     count: RecipeLibraryPagination.columns
                 )
 
-                // Cards take their natural height (large 4:3 image + info row).
-                // At the default window size both rows fit without scrolling;
-                // on shorter windows the page scrolls instead of clipping cards.
-                ScrollView(.vertical) {
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: gap) {
-                        ForEach(recipes) { recipe in
-                            LibraryRecipeCard(
-                                recipe: recipe,
-                                imageHeight: imageHeight
-                            )
-                        }
+                // Cards keep their 4:3 image ratio and shrink to fit the
+                // available height, so every row stays visible without a
+                // ScrollView. Extra horizontal space is left empty when the
+                // height is the limiting dimension.
+                LazyVGrid(columns: columns, alignment: .leading, spacing: gap) {
+                    ForEach(recipes) { recipe in
+                        LibraryRecipeCard(
+                            recipe: recipe,
+                            imageHeight: metrics.imageHeight
+                        )
                     }
-                    .padding(.horizontal, horizontal)
-                    .padding(.top, top)
-                    .padding(.bottom, bottom)
-                    .frame(width: geometry.size.width, alignment: .topLeading)
                 }
-                .scrollIndicators(.hidden)
+                .frame(width: gridWidth, alignment: .topLeading)
+                .padding(.top, top)
+                .padding(.bottom, bottom)
+                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
             }
         }
     }
