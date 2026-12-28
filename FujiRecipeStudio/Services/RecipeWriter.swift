@@ -63,7 +63,7 @@ enum RecipeWriter {
         var sanitized = parameters
 
         let filmSupported = SupportRules.isFilmSimulationSupported(filmSimulation, on: generation)
-        let writtenFilm: FilmSimulation = filmSupported ? filmSimulation : .classicChrome
+        let writtenFilm: FilmSimulation = filmSupported ? filmSimulation : .provia
 
         for key in ParameterKey.editorOrder {
             if key == .filmSimulation {
@@ -106,7 +106,7 @@ enum RecipeWriter {
             }
 
             if key == .whiteBalance, !SupportRules.isWhiteBalanceSupported(sanitized.whiteBalance, on: generation) {
-                sanitized.whiteBalance = .daylight
+                sanitized.whiteBalance = .auto
             }
 
             // Kelvin is only part of the transfer when Color Temperature WB is

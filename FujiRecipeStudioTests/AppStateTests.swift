@@ -187,13 +187,13 @@ final class AppStateTests: XCTestCase {
         // Switching to raw 2: clarity is supported, so its value stays.
         state.setEditorGeneration(.gen4)
         XCTAssertEqual(state.currentRecipe.filmSimulation, .eternaCinema)
-        XCTAssertEqual(state.currentRecipe.parameters.whiteBalance, .daylight) // unsupported option reset
+        XCTAssertEqual(state.currentRecipe.parameters.whiteBalance, .auto) // unsupported option reset
         XCTAssertEqual(state.currentRecipe.parameters.clarity, 5)
         XCTAssertTrue(state.isDirty)
 
-        // Switching to raw 1: ETERNA is unsupported and resets to Classic Chrome.
+        // Switching to raw 1: ETERNA is unsupported and resets to the default PROVIA.
         state.setEditorGeneration(.gen3)
-        XCTAssertEqual(state.currentRecipe.filmSimulation, .classicChrome)
+        XCTAssertEqual(state.currentRecipe.filmSimulation, .provia)
         XCTAssertFalse(state.isSupported(.clarity))
         // Stored value is kept in memory even though the control is unsupported.
         XCTAssertEqual(state.currentRecipe.parameters.clarity, 5)
@@ -251,7 +251,7 @@ final class AppStateTests: XCTestCase {
         XCTAssertEqual(state.recipes.count, originalCount)
         XCTAssertEqual(state.currentRecipe.name, "Untitled")
         XCTAssertNotEqual(state.currentRecipe.id, saved?.id)
-        XCTAssertEqual(state.currentRecipe.filmSimulation, .classicChrome)
+        XCTAssertEqual(state.currentRecipe.filmSimulation, .provia)
         XCTAssertEqual(state.currentRecipe.parameters, RecipeParameters())
         XCTAssertFalse(state.isDirty)
         XCTAssertFalse(state.recipes.contains { $0.id == saved?.id })
@@ -269,9 +269,9 @@ final class AppStateTests: XCTestCase {
         state.setParameter(.whiteBalance, to: .whiteBalance(.colorTemperature))
         state.setWhiteBalanceKelvin(3200)
         state.setWBShift(r: 9, b: 9)
-        state.setParameter(.dynamicRange, to: .dynamicRange(.auto))
+        state.setParameter(.dynamicRange, to: .dynamicRange(.dr400))
         state.setParameter(.dRangePriority, to: .dRangePriority(.strong))
-        state.setParameter(.areaOptimalDRange, to: .areaOptimalDRange(.off))
+        state.setParameter(.areaOptimalDRange, to: .areaOptimalDRange(.on))
         state.setParameter(.highlight, to: .highlight(-2))
         state.setParameter(.shadow, to: .shadow(4))
         state.setParameter(.color, to: .color(-4))
@@ -280,7 +280,7 @@ final class AppStateTests: XCTestCase {
         state.setParameter(.highISONR, to: .highISONR(4))
         state.setParameter(.monochromaticWC, to: .monochromaticWC(9))
         state.setParameter(.monochromaticMG, to: .monochromaticMG(-9))
-        state.setParameter(.colorChromeEffect, to: .colorChromeEffect(.off))
+        state.setParameter(.colorChromeEffect, to: .colorChromeEffect(.strong))
         state.setParameter(.colorChromeFXBlue, to: .colorChromeFXBlue(.strong))
         state.setParameter(.grainRoughness, to: .grainRoughness(.strong))
         state.setParameter(.grainSize, to: .grainSize(.large))
@@ -295,12 +295,17 @@ final class AppStateTests: XCTestCase {
         state.resolveUnsavedPrompt(.discard)
 
         XCTAssertEqual(state.currentRecipe.name, "Untitled")
-        XCTAssertEqual(state.currentRecipe.filmSimulation, .classicChrome)
+        XCTAssertEqual(state.currentRecipe.filmSimulation, .provia)
         XCTAssertEqual(state.currentRecipe.parameters, RecipeParameters())
-        XCTAssertEqual(state.currentRecipe.parameters.whiteBalance, .daylight)
+        XCTAssertEqual(state.currentRecipe.parameters.whiteBalance, .auto)
         XCTAssertEqual(state.currentRecipe.parameters.whiteBalanceKelvin, 5600)
-        XCTAssertEqual(state.currentRecipe.parameters.wbShiftR, 3)
-        XCTAssertEqual(state.currentRecipe.parameters.wbShiftB, -4)
+        XCTAssertEqual(state.currentRecipe.parameters.dynamicRange, .auto)
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftR, 0)
+        XCTAssertEqual(state.currentRecipe.parameters.wbShiftB, 0)
+        XCTAssertEqual(state.currentRecipe.parameters.highlight, 0)
+        XCTAssertEqual(state.currentRecipe.parameters.color, 0)
+        XCTAssertEqual(state.currentRecipe.parameters.colorChromeEffect, .off)
+        XCTAssertEqual(state.currentRecipe.parameters.grainRoughness, .off)
         // The camera generation also returns to the configured default.
         XCTAssertEqual(state.editorGeneration, .gen5)
         XCTAssertEqual(state.cameraModel, .xt5)

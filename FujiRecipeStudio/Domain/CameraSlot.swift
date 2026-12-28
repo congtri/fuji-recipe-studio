@@ -55,7 +55,7 @@ struct SlotRecipe: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = (try? c.decode(String.self, forKey: .name)) ?? ""
-        filmSimulation = (try? c.decode(FilmSimulation.self, forKey: .filmSimulation)) ?? .classicChrome
+        filmSimulation = (try? c.decode(FilmSimulation.self, forKey: .filmSimulation)) ?? .provia
         writtenAt = (try? c.decode(Date.self, forKey: .writtenAt)) ?? Date()
         parameters = (try? c.decode(RecipeParameters.self, forKey: .parameters)) ?? RecipeParameters()
     }

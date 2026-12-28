@@ -480,7 +480,7 @@ struct FujifilmSlotSettings: Equatable, Sendable {
             p.smoothSkin = strength
         }
 
-        let filmSimulation = filmSimulationCode.flatMap { FujifilmSDKMapping.filmSimulation(fromCode: $0) } ?? .classicChrome
+        let filmSimulation = filmSimulationCode.flatMap { FujifilmSDKMapping.filmSimulation(fromCode: $0) } ?? .provia
         return SlotRecipe(name: name, filmSimulation: filmSimulation, writtenAt: writtenAt, parameters: p)
     }
 }

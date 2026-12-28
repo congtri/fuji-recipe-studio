@@ -676,7 +676,7 @@ final class FujifilmSDKTests: XCTestCase {
         XCTAssertEqual(partialRecipe.filmSimulation, .classicChrome)
         XCTAssertEqual(partialRecipe.parameters.whiteBalance, .daylight)
         XCTAssertEqual(partialRecipe.parameters.highlight, -1.5)
-        XCTAssertEqual(partialRecipe.parameters.clarity, -2, "Missing optional getter keeps the default")
+        XCTAssertEqual(partialRecipe.parameters.clarity, 0, "Missing optional getter keeps the neutral default")
         XCTAssertEqual(partialRecipe.parameters.grainRoughness, .weak)
         XCTAssertEqual(partialRecipe.parameters.grainSize, .small)
     }
@@ -718,33 +718,34 @@ final class FujifilmSDKTests: XCTestCase {
     // MARK: Write planner
 
     func testPlannerForDefaultGen4Recipe() throws {
-        let recipe = Recipe(name: "Coastal Walk", filmSimulation: .classicChrome)
+        let recipe = Recipe(name: "Coastal Walk")
         let plan = try RecipeWriter.plan(for: recipe, generation: .gen4)
         let commands = FujifilmSDKPlanner.commands(for: plan)
 
         XCTAssertEqual(plan.entries.count, 16)
         XCTAssertTrue(FujifilmSDKPlanner.uncoveredEntryKeys(for: plan).isEmpty)
 
+        // A new recipe is neutral: PROVIA, Auto options, 0 adjustments and Off effects.
         let expectedActions: [FujifilmWriteCommand.Action] = [
-            .setFilmSimulation(11),
-            .setWhiteBalance(0x0004),
-            .setDynamicRange(400),
+            .setFilmSimulation(1),
+            .setWhiteBalance(2),
+            .setDynamicRange(0xFFFF),
             .setDRangePriority(0),
-            .setHighlight(10),
+            .setHighlight(0),
             .setShadow(0),
-            .setColor(20),
-            .setSharpness(-10),
-            .setClarity(-20),
-            .setHighISONR(0x8000),
-            .setColorChromeEffect(3),
-            .setColorChromeFXBlue(2),
-            .setGrainEffect(2),
-            .setWhiteBalanceTune(wbMode: 0x0004, r: 3, b: -4)
+            .setColor(0),
+            .setSharpness(0),
+            .setClarity(0),
+            .setHighISONR(0x2000),
+            .setColorChromeEffect(1),
+            .setColorChromeFXBlue(1),
+            .setGrainEffect(1),
+            .setWhiteBalanceTune(wbMode: 2, r: 0, b: 0)
         ]
         XCTAssertEqual(commands.map(\.action), expectedActions)
 
         // Grain covers two plan entries even though it is a single SDK call.
-        let grain = try XCTUnwrap(commands.first(where: { $0.action == .setGrainEffect(2) }))
+        let grain = try XCTUnwrap(commands.first(where: { $0.action == .setGrainEffect(1) }))
         XCTAssertEqual(grain.entryKeys, [.parameter(.grainRoughness), .parameter(.grainSize)])
 
         // Every plan entry is covered exactly once.
@@ -754,7 +755,9 @@ final class FujifilmSDKTests: XCTestCase {
     }
 
     func testPlannerForGen3OmitsGen4FeaturesAndKeepsGrainRoughnessOnly() throws {
-        let recipe = Recipe(name: "Coastal Walk", filmSimulation: .classicChrome, cameraModel: .xt3)
+        var parameters = RecipeParameters()
+        parameters.grainRoughness = .weak
+        let recipe = Recipe(name: "Coastal Walk", filmSimulation: .classicChrome, parameters: parameters, cameraModel: .xt3)
         let plan = try RecipeWriter.plan(for: recipe, generation: .gen3)
         let commands = FujifilmSDKPlanner.commands(for: plan)
         let actions = commands.map(\.action)
@@ -1618,19 +1621,19 @@ final class FujifilmSDKTests: XCTestCase {
         let actions = await session.recordedActions()
         XCTAssertEqual(actions, [
             .prop(apiCode: 0x2121, param: 1, values: [11]),
-            .wbMode(0x0004),
-            .dynamicRange(400),
+            .wbMode(2),
+            .dynamicRange(0xFFFF),
             .prop(apiCode: 0x2156, param: 1, values: [0]),
-            .prop(apiCode: 0x2141, param: 1, values: [10]),
+            .prop(apiCode: 0x2141, param: 1, values: [0]),
             .prop(apiCode: 0x2143, param: 1, values: [0]),
-            .prop(apiCode: 0x2105, param: 1, values: [20]),
-            .prop(apiCode: 0x2103, param: 1, values: [-10]),
-            .prop(apiCode: 0x216C, param: 1, values: [-20]),
-            .prop(apiCode: 0x2131, param: 1, values: [0x8000]),
-            .prop(apiCode: 0x2154, param: 1, values: [3]),
-            .prop(apiCode: 0x2168, param: 1, values: [2]),
-            .prop(apiCode: 0x2152, param: 1, values: [2]),
-            .prop(apiCode: 0x2304, param: 3, values: [0x0004, 3, -4])
+            .prop(apiCode: 0x2105, param: 1, values: [0]),
+            .prop(apiCode: 0x2103, param: 1, values: [0]),
+            .prop(apiCode: 0x216C, param: 1, values: [0]),
+            .prop(apiCode: 0x2131, param: 1, values: [0x2000]),
+            .prop(apiCode: 0x2154, param: 1, values: [1]),
+            .prop(apiCode: 0x2168, param: 1, values: [1]),
+            .prop(apiCode: 0x2152, param: 1, values: [1]),
+            .prop(apiCode: 0x2304, param: 3, values: [2, 0, 0])
         ])
         await transport.disconnect()
     }
@@ -1821,7 +1824,7 @@ final class FujifilmSDKTests: XCTestCase {
         XCTAssertEqual(result.writtenEntryKeys.count, 15)
         // Later commands are still executed after a skipped one.
         let actions = await session.recordedActions()
-        XCTAssertEqual(actions.last, .prop(apiCode: 0x2304, param: 3, values: [0x0004, 3, -4]))
+        XCTAssertEqual(actions.last, .prop(apiCode: 0x2304, param: 3, values: [2, 0, 0]))
         await transport.disconnect()
     }
 
@@ -1933,7 +1936,7 @@ final class FujifilmSDKTests: XCTestCase {
         let wbIndex = try XCTUnwrap(actions.firstIndex(of: .wbMode(0x8007)))
         let kelvinIndex = try XCTUnwrap(actions.firstIndex(of: .wbColorTemp(5600)))
         XCTAssertLessThan(wbIndex, kelvinIndex, "White Balance mode must be selected before Kelvin is written")
-        XCTAssertEqual(actions.last, .prop(apiCode: 0x2304, param: 3, values: [0x8007, 3, -4]))
+        XCTAssertEqual(actions.last, .prop(apiCode: 0x2304, param: 3, values: [0x8007, 0, 0]))
 
         let progress = await recorder.recorded()
         XCTAssertEqual(progress, [

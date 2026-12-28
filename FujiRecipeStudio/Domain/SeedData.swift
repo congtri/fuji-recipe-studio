@@ -10,6 +10,8 @@ enum SeedData {
 
     private static func params(_ configure: (inout RecipeParameters) -> Void = { _ in }) -> RecipeParameters {
         var p = RecipeParameters()
+        // The bundled packages were authored with Area Optimal D-Range On.
+        p.areaOptimalDRange = .on
         configure(&p)
         return p
     }

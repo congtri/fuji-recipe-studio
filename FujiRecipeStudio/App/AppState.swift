@@ -639,10 +639,10 @@ final class AppState {
 
         // Picker values that become unsupported reset to the spec default.
         if !SupportRules.isFilmSimulationSupported(currentRecipe.filmSimulation, on: generation) {
-            currentRecipe.filmSimulation = .classicChrome
+            currentRecipe.filmSimulation = .provia
         }
         if !SupportRules.isWhiteBalanceSupported(currentRecipe.parameters.whiteBalance, on: generation) {
-            currentRecipe.parameters.whiteBalance = .daylight
+            currentRecipe.parameters.whiteBalance = .auto
         }
 
         modelChangedSinceSave = true

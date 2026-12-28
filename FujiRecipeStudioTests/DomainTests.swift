@@ -437,29 +437,39 @@ final class DomainTests: XCTestCase {
     }
 
     func testDefaultValuesMatchSpecification() {
+        // New recipes start from a neutral baseline: 0, Auto, Off and
+        // PROVIA / Standard.
         let p = RecipeParameters()
-        XCTAssertEqual(p.whiteBalance, .daylight)
-        XCTAssertEqual(p.wbShiftR, 3)
-        XCTAssertEqual(p.wbShiftB, -4)
-        XCTAssertEqual(p.dynamicRange, .dr400)
+        XCTAssertEqual(p.whiteBalance, .auto)
+        XCTAssertEqual(p.whiteBalanceKelvin, 5600)
+        XCTAssertEqual(p.wbShiftR, 0)
+        XCTAssertEqual(p.wbShiftB, 0)
+        XCTAssertEqual(p.dynamicRange, .auto)
         XCTAssertEqual(p.dRangePriority, .off)
-        XCTAssertEqual(p.areaOptimalDRange, .on)
-        XCTAssertEqual(p.highlight, 1)
+        XCTAssertEqual(p.areaOptimalDRange, .off)
+        XCTAssertEqual(p.highlight, 0)
         XCTAssertEqual(p.shadow, 0)
-        XCTAssertEqual(p.color, 2)
-        XCTAssertEqual(p.sharpness, -1)
-        XCTAssertEqual(p.clarity, -2)
-        XCTAssertEqual(p.highISONR, -4)
+        XCTAssertEqual(p.color, 0)
+        XCTAssertEqual(p.sharpness, 0)
+        XCTAssertEqual(p.clarity, 0)
+        XCTAssertEqual(p.highISONR, 0)
         XCTAssertEqual(p.monochromaticWC, 0)
         XCTAssertEqual(p.monochromaticMG, 0)
-        XCTAssertEqual(p.colorChromeEffect, .strong)
-        XCTAssertEqual(p.colorChromeFXBlue, .weak)
-        XCTAssertEqual(p.grainRoughness, .weak)
+        XCTAssertEqual(p.colorChromeEffect, .off)
+        XCTAssertEqual(p.colorChromeFXBlue, .off)
+        XCTAssertEqual(p.grainRoughness, .off)
         XCTAssertEqual(p.grainSize, .small)
         XCTAssertEqual(p.smoothSkin, .off)
-        XCTAssertEqual(SupportRules.defaultValue(for: .filmSimulation), .filmSimulation(.classicChrome))
-        XCTAssertEqual(SupportRules.defaultValue(for: .highlight), .highlight(1))
-        XCTAssertEqual(SupportRules.defaultValue(for: .wbShift), .wbShift(r: 3, b: -4))
+        XCTAssertEqual(SupportRules.defaultValue(for: .filmSimulation), .filmSimulation(.provia))
+        XCTAssertEqual(SupportRules.defaultValue(for: .whiteBalance), .whiteBalance(.auto))
+        XCTAssertEqual(SupportRules.defaultValue(for: .dynamicRange), .dynamicRange(.auto))
+        XCTAssertEqual(SupportRules.defaultValue(for: .areaOptimalDRange), .areaOptimalDRange(.off))
+        XCTAssertEqual(SupportRules.defaultValue(for: .highlight), .highlight(0))
+        XCTAssertEqual(SupportRules.defaultValue(for: .wbShift), .wbShift(r: 0, b: 0))
+        XCTAssertEqual(SupportRules.defaultValue(for: .colorChromeEffect), .colorChromeEffect(.off))
+        XCTAssertEqual(SupportRules.defaultValue(for: .grainRoughness), .grainRoughness(.off))
+        XCTAssertEqual(Recipe(name: "Fresh").filmSimulation, .provia)
+        XCTAssertEqual(Recipe(name: "Fresh").parameters, RecipeParameters())
     }
 
     func testHighlightShadowTooltipChangesByGeneration() {
@@ -519,8 +529,8 @@ final class DomainTests: XCTestCase {
             .colorChromeFXBlue, .grainSize, .smoothSkin
         ])
         // Unsupported values are removed from the snapshot that is written.
-        XCTAssertEqual(plan.sanitizedParameters.clarity, -2)
-        XCTAssertEqual(plan.sanitizedParameters.colorChromeFXBlue, .weak)
+        XCTAssertEqual(plan.sanitizedParameters.clarity, 0)
+        XCTAssertEqual(plan.sanitizedParameters.colorChromeFXBlue, .off)
         XCTAssertEqual(plan.sanitizedParameters.grainSize, .small)
         XCTAssertEqual(plan.sanitizedParameters.smoothSkin, .off)
         XCTAssertEqual(plan.sanitizedParameters.monochromaticWC, 0)
@@ -590,17 +600,17 @@ final class DomainTests: XCTestCase {
             .parameter(.whiteBalance), .wbShiftR, .wbShiftB
         ])
         let readouts = Dictionary(uniqueKeysWithValues: plan.entries.map { ($0.id, $0.valueText) })
-        XCTAssertEqual(readouts["wbShiftR"], "+3")
-        XCTAssertEqual(readouts["wbShiftB"], "-4")
-        XCTAssertEqual(readouts["highlight"], "+1")
-        XCTAssertEqual(readouts["color"], "+2")
+        XCTAssertEqual(readouts["wbShiftR"], "0")
+        XCTAssertEqual(readouts["wbShiftB"], "0")
+        XCTAssertEqual(readouts["highlight"], "0")
+        XCTAssertEqual(readouts["color"], "0")
         XCTAssertEqual(readouts["filmSimulation"], "Classic Chrome")
     }
 
     func testWritingUnsupportedFilmSkipsItAndFallsBack() throws {
         let plan = try RecipeWriter.plan(parameters: RecipeParameters(), filmSimulation: .nostalgicNeg, generation: .gen4)
         XCTAssertFalse(plan.isFilmSimulationSupported)
-        XCTAssertEqual(plan.writtenFilmSimulation, .classicChrome)
+        XCTAssertEqual(plan.writtenFilmSimulation, .provia)
         XCTAssertTrue(plan.skipped.contains { $0.key == .filmSimulation })
         XCTAssertFalse(plan.entries.contains { $0.key == .parameter(.filmSimulation) })
     }
@@ -631,9 +641,9 @@ final class DomainTests: XCTestCase {
         var params = RecipeParameters()
         params.whiteBalance = .autoAmbiancePriority
         let plan = try RecipeWriter.plan(parameters: params, filmSimulation: .classicChrome, generation: .gen4)
-        XCTAssertEqual(plan.sanitizedParameters.whiteBalance, .daylight)
+        XCTAssertEqual(plan.sanitizedParameters.whiteBalance, .auto)
         let wbEntry = plan.entries.first { $0.key == .parameter(.whiteBalance) }
-        XCTAssertEqual(wbEntry?.valueText, "Daylight")
+        XCTAssertEqual(wbEntry?.valueText, "Auto")
     }
 
     // MARK: Parameter clamping

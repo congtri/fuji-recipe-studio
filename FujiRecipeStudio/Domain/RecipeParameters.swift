@@ -88,27 +88,30 @@ struct RecipeParameters: Codable, Equatable, Sendable {
     /// their own Kelvin value. 5600 K is a documented SDK constant.
     static let defaultWhiteBalanceKelvin = 5600
 
-    var whiteBalance: WhiteBalance = .daylight
+    // The initial values describe a neutral recipe: every numeric adjustment
+    // is 0, automatic options are Auto, and effects are Off. New recipes start
+    // from this baseline (with the PROVIA / Standard film simulation).
+    var whiteBalance: WhiteBalance = .auto
     /// Manual white balance color temperature in Kelvin (2500...10000).
     /// Stored separately from the White Balance mode so switching modes keeps
     /// the last configured value.
     var whiteBalanceKelvin: Int = RecipeParameters.defaultWhiteBalanceKelvin
-    var wbShiftR: Int = 3                     // -9...9
-    var wbShiftB: Int = -4                    // -9...9
-    var dynamicRange: DynamicRange = .dr400
+    var wbShiftR: Int = 0                     // -9...9
+    var wbShiftB: Int = 0                     // -9...9
+    var dynamicRange: DynamicRange = .auto
     var dRangePriority: DRangePriority = .off
-    var areaOptimalDRange: OnOff = .on
-    var highlight: Double = 1                 // -2...4, step 0.5
+    var areaOptimalDRange: OnOff = .off
+    var highlight: Double = 0                 // -2...4, step 0.5
     var shadow: Double = 0                    // -2...4, step 0.5
-    var color: Int = 2                        // -4...4
-    var sharpness: Int = -1                   // -4...4
-    var clarity: Int = -2                     // -5...5
-    var highISONR: Int = -4                   // -4...4
+    var color: Int = 0                        // -4...4
+    var sharpness: Int = 0                    // -4...4
+    var clarity: Int = 0                      // -5...5
+    var highISONR: Int = 0                    // -4...4
     var monochromaticWC: Int = 0              // -9...9
     var monochromaticMG: Int = 0              // -9...9
-    var colorChromeEffect: Strength = .strong
-    var colorChromeFXBlue: Strength = .weak
-    var grainRoughness: Strength = .weak
+    var colorChromeEffect: Strength = .off
+    var colorChromeFXBlue: Strength = .off
+    var grainRoughness: Strength = .off
     var grainSize: GrainSize = .small
     var smoothSkin: Strength = .off
 

@@ -196,23 +196,23 @@ Every parameter is a stored value. Values are kept even when the current model d
 
 ```swift
 struct RecipeParameters: Codable, Equatable {
-    var whiteBalance: WhiteBalance = .daylight
-    var wbShiftR: Int = 3                     // -9...9
-    var wbShiftB: Int = -4                    // -9...9
-    var dynamicRange: DynamicRange = .dr400
+    var whiteBalance: WhiteBalance = .auto
+    var wbShiftR: Int = 0                     // -9...9
+    var wbShiftB: Int = 0                     // -9...9
+    var dynamicRange: DynamicRange = .auto
     var dRangePriority: DRangePriority = .off
-    var areaOptimalDRange: OnOff = .on
-    var highlight: Double = 1                 // -2...4, step 0.5
+    var areaOptimalDRange: OnOff = .off
+    var highlight: Double = 0                 // -2...4, step 0.5
     var shadow: Double = 0                    // -2...4, step 0.5
-    var color: Int = 2                        // -4...4
-    var sharpness: Int = -1                   // -4...4
-    var clarity: Int = -2                     // -5...5
-    var highISONR: Int = -4                   // -4...4
+    var color: Int = 0                        // -4...4
+    var sharpness: Int = 0                    // -4...4
+    var clarity: Int = 0                      // -5...5
+    var highISONR: Int = 0                    // -4...4
     var monochromaticWC: Int = 0              // -9...9
     var monochromaticMG: Int = 0              // -9...9
-    var colorChromeEffect: Strength = .strong
-    var colorChromeFXBlue: Strength = .weak
-    var grainRoughness: Strength = .weak
+    var colorChromeEffect: Strength = .off
+    var colorChromeFXBlue: Strength = .off
+    var grainRoughness: Strength = .off
     var grainSize: GrainSize = .small
     var smoothSkin: Strength = .off
 }
@@ -360,23 +360,23 @@ This table drives sliders, pickers, validation, and writing to the camera. Put i
 
 | Key | Label (English) | Control | Range or options | Default | Supported from generation | Notes |
 |---|---|---|---|---|---|---|
-| `filmSimulation` | Film Simulation | Picker | FilmSimulation cases, subject to generation (section 5.1) | Classic Chrome | per option | |
-| `whiteBalance` | White Balance | Picker | WhiteBalance cases; auto-priority variants from gen5 | Daylight | per option | |
-| `wbShift` | WB Shift (R / B) | 2D pad | R and B each −9…9, integers; one grid step = 5% of the pad | R +3, B −4 | gen2+ | Section 8; 19 × 19 = 361 dot grid at `(50 + r × 5%, 50 − b × 5%)` |
-| `dynamicRange` | Dynamic Range | Picker | Auto, DR100, DR200, DR400 | DR400 | gen2+ | ISO note, section 6.4 |
+| `filmSimulation` | Film Simulation | Picker | FilmSimulation cases, subject to generation (section 5.1) | PROVIA / Standard | per option | |
+| `whiteBalance` | White Balance | Picker | WhiteBalance cases; auto-priority variants from gen5 | Auto | per option | |
+| `wbShift` | WB Shift (R / B) | 2D pad | R and B each −9…9, integers; one grid step = 5% of the pad | R 0, B 0 | gen2+ | Section 8; 19 × 19 = 361 dot grid at `(50 + r × 5%, 50 − b × 5%)` |
+| `dynamicRange` | Dynamic Range | Picker | Auto, DR100, DR200, DR400 | Auto | gen2+ | ISO note, section 6.4 |
 | `dRangePriority` | D-Range Priority | Picker | Off, Auto, Weak, Strong | Off | gen3–gen5 | Hidden on gen6 |
-| `areaOptimalDRange` | Area Optimal D Range | Picker | On, Off | On | gen6+ | Replaces D-Range Priority |
-| `highlight` | Highlight | Slider | −2…4, step 0.5 | 1 | gen2+ | Paired with Shadow |
+| `areaOptimalDRange` | Area Optimal D Range | Picker | On, Off | Off | gen6+ | Replaces D-Range Priority |
+| `highlight` | Highlight | Slider | −2…4, step 0.5 | 0 | gen2+ | Paired with Shadow |
 | `shadow` | Shadow | Slider | −2…4, step 0.5 | 0 | gen2+ | Paired with Highlight |
-| `color` | Color | Slider | −4…4, step 1 | 2 | gen2+ | |
-| `sharpness` | Sharpness | Slider | −4…4, step 1 | −1 | gen2+ | |
-| `clarity` | Clarity | Slider | −5…5, step 1 | −2 | gen4+ | |
-| `highISONR` | High ISO NR | Slider | −4…4, step 1 | −4 | gen2+ | |
+| `color` | Color | Slider | −4…4, step 1 | 0 | gen2+ | |
+| `sharpness` | Sharpness | Slider | −4…4, step 1 | 0 | gen2+ | |
+| `clarity` | Clarity | Slider | −5…5, step 1 | 0 | gen4+ | |
+| `highISONR` | High ISO NR | Slider | −4…4, step 1 | 0 | gen2+ | |
 | `monochromaticWC` | WC (Warm–Cool) | Slider | −9…9, step 1 | 0 | gen3+ | Only when film is ACROS or MONOCHROME |
 | `monochromaticMG` | MG (Green–Magenta) | Slider | −9…9, step 1 | 0 | gen3+ | Only when film is ACROS or MONOCHROME |
-| `colorChromeEffect` | Color Chrome Effect | Picker | Off, Weak, Strong | Strong | gen3+ | |
-| `colorChromeFXBlue` | Color Chrome FX Blue | Picker | Off, Weak, Strong | Weak | gen4+ | |
-| `grainRoughness` | Grain Effect | Picker | Off, Weak, Strong | Weak | gen3+ | Roughness |
+| `colorChromeEffect` | Color Chrome Effect | Picker | Off, Weak, Strong | Off | gen3+ | |
+| `colorChromeFXBlue` | Color Chrome FX Blue | Picker | Off, Weak, Strong | Off | gen4+ | |
+| `grainRoughness` | Grain Effect | Picker | Off, Weak, Strong | Off | gen3+ | Roughness |
 | `grainSize` | Grain Size | Picker | Small, Large | Small | gen4+ | |
 | `smoothSkin` | Smooth Skin Effect | Picker | Off, Weak, Strong | Off | gen5+ | |
 
@@ -657,7 +657,7 @@ On first launch with no files, write the demo recipes, slots, and profiles from 
 - Open: sets `currentRecipe`, clears `isDirty`, switches to `.editor`. If the current recipe is dirty, apply the rule in 9.4 first.
 - Duplicate: creates a copy with a new `id`, name `<name> (copy)`, new timestamps.
 - Delete: confirmation sheet, then remove. Deleting the open recipe leaves the editor with a new empty recipe named "Untitled".
-- "+ New recipe": create `Recipe` with default parameters, name "Untitled", open it.
+- "+ New recipe": create `Recipe` with default parameters (0, Auto, Off, PROVIA / Standard), name "Untitled", open it.
 - Empty result: show "No recipes match." row.
 
 ### 11.2 Camera Transfer

@@ -480,6 +480,7 @@ final class RecipePackageAppTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
         let loaded = try state.packageService.load(from: destination)
         XCTAssertEqual(loaded.recipe.name, "Untitled")
+        XCTAssertEqual(loaded.recipe.filmSimulation, .provia)
         XCTAssertEqual(loaded.recipe.parameters, RecipeParameters())
     }
 

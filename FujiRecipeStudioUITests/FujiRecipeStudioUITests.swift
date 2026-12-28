@@ -854,25 +854,27 @@ final class FujiRecipeStudioUITests: XCTestCase {
             "New recipe should be Untitled, got '\(String(describing: element("toolbar.recipeName").value))'"
         )
 
-        XCTAssertEqual(text("param.filmSimulation.value"), "Classic Chrome")
-        XCTAssertEqual(text("param.whiteBalance.value"), "Daylight")
-        XCTAssertEqual(text("param.dynamicRange.value"), "DR400")
+        // Every configuration returns to the neutral baseline: 0, Auto, Off
+        // and PROVIA / Standard.
+        XCTAssertEqual(text("param.filmSimulation.value"), "PROVIA / Standard")
+        XCTAssertEqual(text("param.whiteBalance.value"), "Auto")
+        XCTAssertEqual(text("param.dynamicRange.value"), "Auto")
         XCTAssertEqual(text("param.dRangePriority.value"), "Off", "Camera model should return to the default generation")
-        XCTAssertEqual(text("param.highlight.value"), "+1")
+        XCTAssertEqual(text("param.highlight.value"), "0")
         XCTAssertEqual(text("param.shadow.value"), "0")
-        XCTAssertEqual(text("param.color.value"), "+2")
-        XCTAssertEqual(text("param.sharpness.value"), "-1")
-        XCTAssertEqual(text("param.clarity.value"), "-2")
-        XCTAssertEqual(text("param.highISONR.value"), "-4")
-        XCTAssertEqual(text("param.colorChromeEffect.value"), "Strong")
-        XCTAssertEqual(text("param.colorChromeFXBlue.value"), "Weak")
-        XCTAssertEqual(text("param.grainRoughness.value"), "Weak")
+        XCTAssertEqual(text("param.color.value"), "0")
+        XCTAssertEqual(text("param.sharpness.value"), "0")
+        XCTAssertEqual(text("param.clarity.value"), "0")
+        XCTAssertEqual(text("param.highISONR.value"), "0")
+        XCTAssertEqual(text("param.colorChromeEffect.value"), "Off")
+        XCTAssertEqual(text("param.colorChromeFXBlue.value"), "Off")
+        XCTAssertEqual(text("param.grainRoughness.value"), "Off")
         XCTAssertEqual(text("param.grainSize.value"), "Small")
         // Smooth Skin needs Gen 5; its "Not supported" badge proves the camera
         // generation also returned to the default Gen 4, not the previous Gen 6.
         XCTAssertTrue(element("param.smoothSkin.notSupported").exists)
-        XCTAssertEqual(text("editor.wbReadout"), "R: +3   B: -4")
-        XCTAssertFalse(element("param.whiteBalanceKelvin.value").exists, "Kelvin slider should be hidden for the default Daylight WB")
+        XCTAssertEqual(text("editor.wbReadout"), "R: 0   B: 0")
+        XCTAssertFalse(element("param.whiteBalanceKelvin.value").exists, "Kelvin slider should be hidden for the default Auto WB")
 
         // Switching to Color Temperature shows the default 5600 K, not the previous value.
         clickMenuOption(identifier: "param.whiteBalance.picker", optionTitle: "Color Temperature")

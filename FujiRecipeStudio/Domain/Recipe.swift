@@ -40,7 +40,7 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
     init(
         id: UUID = UUID(),
         name: String,
-        filmSimulation: FilmSimulation = .classicChrome,
+        filmSimulation: FilmSimulation = .provia,
         parameters: RecipeParameters = RecipeParameters(),
         createdAt: Date = Date(),
         updatedAt: Date = Date(),
@@ -79,7 +79,7 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         let defaults = Recipe(name: "")
         id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
         name = (try? c.decode(String.self, forKey: .name)) ?? defaults.name
-        filmSimulation = (try? c.decode(FilmSimulation.self, forKey: .filmSimulation)) ?? .classicChrome
+        filmSimulation = (try? c.decode(FilmSimulation.self, forKey: .filmSimulation)) ?? .provia
         parameters = (try? c.decode(RecipeParameters.self, forKey: .parameters)) ?? RecipeParameters()
         let created = try? c.decode(Date.self, forKey: .createdAt)
         let updated = try? c.decode(Date.self, forKey: .updatedAt)
