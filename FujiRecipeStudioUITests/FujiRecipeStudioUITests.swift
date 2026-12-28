@@ -748,6 +748,137 @@ final class FujiRecipeStudioUITests: XCTestCase {
         XCTAssertFalse(element("toolbar.unsaved").exists, "Cancelling export must not modify the recipe")
     }
 
+    private func exportUsingSavePanel(toFolder exportDir: URL, navigateToFolder: Bool, replacingExisting: Bool) {
+        waitFor(element("toolbar.export"))
+        element("toolbar.export").click()
+        let sheet = app.sheets.firstMatch
+        waitFor(sheet, timeout: 8, "Save panel sheet")
+
+        if navigateToFolder {
+            app.typeKey("g", modifierFlags: [.command, .shift])
+            let goField = app.textFields["PathTextField"].firstMatch
+            waitFor(goField, timeout: 5, "Go to folder path field")
+            goField.typeText(exportDir.path)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+            goField.typeKey(.return, modifierFlags: [])
+            XCTAssertTrue(waitUntil(timeout: 5) { !goField.exists }, "Go to folder sheet should close after Return")
+        }
+
+        let saveButton = app.sheets.buttons["Save"].firstMatch
+        waitFor(saveButton, timeout: 4, "Save button")
+        saveButton.click()
+
+        let replaceButton = app.sheets.buttons["Replace"].firstMatch
+        if replaceButton.waitForExistence(timeout: 3) {
+            XCTAssertTrue(replacingExisting, "Unexpected replace confirmation")
+            replaceButton.click()
+        }
+
+        // A successful export reports completion with an alert; dismiss it so
+        // the next interaction is not blocked by the modal sheet.
+        let noticeOK = app.sheets.buttons["OK"].firstMatch
+        XCTAssertTrue(noticeOK.waitForExistence(timeout: 6), "Export should report completion")
+        noticeOK.click()
+        XCTAssertTrue(waitUntil(timeout: 4) { !noticeOK.exists }, "Export completion alert should close")
+    }
+
+    func testExportRecipePackageActuallySaves() throws {
+        let baseDir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        let baseName = "uitest-export-\(UUID().uuidString)"
+        let exportDir = baseDir.appendingPathComponent(baseName, isDirectory: true)
+        try FileManager.default.createDirectory(at: exportDir, withIntermediateDirectories: true)
+        // The save panel may either enter the chosen folder or use its name as
+        // the suggested file name in the parent folder; accept either result.
+        let candidates = [
+            exportDir.appendingPathComponent("Classic Cuban Negative.frecipe"),
+            baseDir.appendingPathComponent("\(baseName).frecipe")
+        ]
+        defer {
+            try? FileManager.default.removeItem(at: exportDir)
+            for candidate in candidates where candidate.deletingLastPathComponent() == baseDir {
+                try? FileManager.default.removeItem(at: candidate)
+            }
+        }
+        func waitForExportedFile() -> URL? {
+            var found: URL?
+            _ = waitUntil(timeout: 8) {
+                found = candidates.first { FileManager.default.fileExists(atPath: $0.path) }
+                return found != nil
+            }
+            return found
+        }
+        func assertValidPackage(at url: URL?) throws {
+            let resolved = try XCTUnwrap(url)
+            let data = try Data(contentsOf: resolved)
+            XCTAssertGreaterThan(data.count, 0, "Exported package must not be empty")
+            XCTAssertEqual(Array(data.prefix(2)), [0x50, 0x4B], "Exported package should be a ZIP-based .frecipe archive")
+        }
+
+        exportUsingSavePanel(toFolder: exportDir, navigateToFolder: true, replacingExisting: false)
+        let firstURL = waitForExportedFile()
+        XCTAssertNotNil(firstURL, "Export should write the package to the chosen destination. Save failed alert: \(app.sheets.staticTexts.allElementsBoundByIndex.map { $0.value ?? $0.label })")
+        XCTAssertFalse(app.sheets.buttons["Save"].firstMatch.exists, "Save panel should close after a successful export")
+        try assertValidPackage(at: firstURL)
+
+        // Exporting again over the same file replaces it atomically inside the sandbox.
+        let existingURL = try XCTUnwrap(firstURL)
+        try Data("OLD".utf8).write(to: existingURL)
+        // The save panel reopens in the folder from the previous export.
+        exportUsingSavePanel(toFolder: exportDir, navigateToFolder: false, replacingExisting: true)
+        XCTAssertTrue(
+            waitUntil(timeout: 8) { ((try? Data(contentsOf: existingURL))?.count ?? 0) > 3 },
+            "Replacing an existing destination should write the new package"
+        )
+        XCTAssertFalse(app.sheets.buttons["Save"].firstMatch.exists, "Save panel should close after replacing an export")
+        try assertValidPackage(at: existingURL)
+    }
+
+    func testNewRecipeStartsWithAllDefaultParameters() {
+        waitFor(element("toolbar.recipeName"))
+        XCTAssertEqual(element("toolbar.recipeName").value as? String, "Classic Cuban Negative")
+
+        // Change the current recipe away from the defaults before creating a new one.
+        clickMenuOption(identifier: "param.whiteBalance.picker", optionTitle: "Color Temperature")
+        waitForText("param.whiteBalanceKelvin.value", equals: "5600 K")
+        clickMenuOption(identifier: "param.dynamicRange.picker", optionTitle: "DR200")
+        clickMenuOption(identifier: "param.grainSize.picker", optionTitle: "Large")
+        clickMenuOption(identifier: "editor.cameraModel", optionTitle: "Gen 6 (X-Trans VI) · X-T6")
+
+        // New Recipe from the current (non-default, modified) recipe.
+        pressCommand("n")
+        let discard = element("sheet.unsaved.discard")
+        waitFor(discard, timeout: 5, "Unsaved changes sheet")
+        discard.click()
+        XCTAssertTrue(
+            waitUntil(timeout: 5) { (self.element("toolbar.recipeName").value as? String) == "Untitled" },
+            "New recipe should be Untitled, got '\(String(describing: element("toolbar.recipeName").value))'"
+        )
+
+        XCTAssertEqual(text("param.filmSimulation.value"), "Classic Chrome")
+        XCTAssertEqual(text("param.whiteBalance.value"), "Daylight")
+        XCTAssertEqual(text("param.dynamicRange.value"), "DR400")
+        XCTAssertEqual(text("param.dRangePriority.value"), "Off", "Camera model should return to the default generation")
+        XCTAssertEqual(text("param.highlight.value"), "+1")
+        XCTAssertEqual(text("param.shadow.value"), "0")
+        XCTAssertEqual(text("param.color.value"), "+2")
+        XCTAssertEqual(text("param.sharpness.value"), "-1")
+        XCTAssertEqual(text("param.clarity.value"), "-2")
+        XCTAssertEqual(text("param.highISONR.value"), "-4")
+        XCTAssertEqual(text("param.colorChromeEffect.value"), "Strong")
+        XCTAssertEqual(text("param.colorChromeFXBlue.value"), "Weak")
+        XCTAssertEqual(text("param.grainRoughness.value"), "Weak")
+        XCTAssertEqual(text("param.grainSize.value"), "Small")
+        // Smooth Skin needs Gen 5; its "Not supported" badge proves the camera
+        // generation also returned to the default Gen 4, not the previous Gen 6.
+        XCTAssertTrue(element("param.smoothSkin.notSupported").exists)
+        XCTAssertEqual(text("editor.wbReadout"), "R: +3   B: -4")
+        XCTAssertFalse(element("param.whiteBalanceKelvin.value").exists, "Kelvin slider should be hidden for the default Daylight WB")
+
+        // Switching to Color Temperature shows the default 5600 K, not the previous value.
+        clickMenuOption(identifier: "param.whiteBalance.picker", optionTitle: "Color Temperature")
+        waitForText("param.whiteBalanceKelvin.value", equals: "5600 K")
+    }
+
     // MARK: - 14. Recipe Library pagination
 
     func testRecipeLibraryPaginationAndSearchReset() {

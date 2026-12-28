@@ -467,4 +467,28 @@ final class RecipePackageAppTests: XCTestCase {
         XCTAssertEqual(loadedNotice.title, L("package.notice.loadedWithWarningsTitle"))
         XCTAssertTrue(loadedNotice.message.contains("sample_01"))
     }
+
+    // MARK: - Export
+
+    func testExportNewRecipeWithNoPhotosSucceeds() throws {
+        let directory = makeDirectory("ExportNew")
+        let state = makeState(directory: directory)
+        state.requestNewRecipe()
+        let destination = directory.appendingPathComponent("Untitled.frecipe")
+        XCTAssertTrue(state.exportPackage(to: destination), "Export error: \(state.packageErrorMessage ?? "nil")")
+        XCTAssertNil(state.packageErrorMessage)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
+        let loaded = try state.packageService.load(from: destination)
+        XCTAssertEqual(loaded.recipe.name, "Untitled")
+        XCTAssertEqual(loaded.recipe.parameters, RecipeParameters())
+    }
+
+    func testExportExistingDefaultRecipeSucceeds() throws {
+        let directory = makeDirectory("ExportDefault")
+        let state = makeState(directory: directory)
+        let destination = directory.appendingPathComponent("Classic Cuban Negative.frecipe")
+        XCTAssertTrue(state.exportPackage(to: destination), "Export error: \(state.packageErrorMessage ?? "nil")")
+        XCTAssertNil(state.packageErrorMessage)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
+    }
 }

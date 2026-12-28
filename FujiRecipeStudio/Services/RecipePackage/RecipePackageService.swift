@@ -388,8 +388,11 @@ struct RecipePackageService: Sendable {
     }
 
     /// Saves the recipe and also writes a copy of the validated package to a
-    /// user-selected destination. The destination is replaced atomically and
-    /// only after validation, so an existing file is never left corrupted.
+    /// user-selected destination. The package is validated in memory before
+    /// anything is written. Existing destinations are replaced atomically via
+    /// Foundation's item-replacement directory, which works inside the App
+    /// Sandbox where creating a sibling temp file in the picked file's folder
+    /// is not permitted.
     func export(recipe: Recipe, assets: RecipeAssets, to destination: URL) throws -> RecipePackageSaveResult {
         let saved = try save(recipe: recipe, assets: assets)
         let fileManager = FileManager.default
@@ -399,7 +402,7 @@ struct RecipePackageService: Sendable {
         }
         do {
             let packageData = try Data(contentsOf: saved.packageURL)
-            try writeAtomically(packageData, to: destination)
+            try writeExportData(packageData, to: destination)
         } catch {
             throw RecipePackageError.saveFailed
         }
@@ -417,6 +420,33 @@ struct RecipePackageService: Sendable {
             thumbnailOutcome: saved.thumbnailOutcome,
             warnings: saved.warnings
         )
+    }
+
+    /// Writes an exported package to a user-selected destination. An existing
+    /// file is swapped atomically from a temporary file in Foundation's
+    /// item-replacement directory; a new file is written directly to the
+    /// path granted by the save panel and removed again if the write fails.
+    private func writeExportData(_ data: Data, to destination: URL) throws {
+        let fileManager = FileManager.default
+        if fileManager.fileExists(atPath: destination.path) {
+            let replacementDirectory = try fileManager.url(
+                for: .itemReplacementDirectory,
+                in: .userDomainMask,
+                appropriateFor: destination,
+                create: true
+            )
+            defer { try? fileManager.removeItem(at: replacementDirectory) }
+            let temporaryURL = replacementDirectory.appendingPathComponent(destination.lastPathComponent)
+            try data.write(to: temporaryURL, options: [])
+            _ = try fileManager.replaceItemAt(destination, withItemAt: temporaryURL, backupItemName: nil, options: [])
+        } else {
+            do {
+                try data.write(to: destination, options: [])
+            } catch {
+                try? fileManager.removeItem(at: destination)
+                throw error
+            }
+        }
     }
 
     /// Writes `data` to a temporary file in the destination directory and

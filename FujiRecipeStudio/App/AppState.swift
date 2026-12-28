@@ -1096,8 +1096,19 @@ final class AppState {
         cleanupReferenceImages()
     }
 
+    /// Creates an empty recipe with every parameter at its default and the
+    /// camera generation reset to the configured default, independent of the
+    /// recipe that was open before.
+    private func makeFreshDefaultRecipe() -> Recipe {
+        let generation = settings.defaultGeneration
+        editorGeneration = generation
+        cameraModel = generation.representativeModel
+        undoManager?.removeAllActions()
+        return Recipe(name: L("recipe.untitled"), cameraModel: cameraModel)
+    }
+
     private func performNewRecipe() {
-        let fresh = Recipe(name: L("recipe.untitled"), cameraModel: cameraModel)
+        let fresh = makeFreshDefaultRecipe()
         currentRecipe = fresh
         savedSnapshot = fresh
         savedAssetsSnapshot = RecipeAssets(recipeID: fresh.id)
@@ -1170,7 +1181,7 @@ final class AppState {
         packageService.removeAssets(for: recipe.id)
         thumbnailLoader.invalidate(recipeID: recipe.id)
         if currentRecipe.id == recipe.id {
-            let fresh = Recipe(name: L("recipe.untitled"), cameraModel: cameraModel)
+            let fresh = makeFreshDefaultRecipe()
             currentRecipe = fresh
             savedSnapshot = fresh
             savedAssetsSnapshot = RecipeAssets(recipeID: fresh.id)
