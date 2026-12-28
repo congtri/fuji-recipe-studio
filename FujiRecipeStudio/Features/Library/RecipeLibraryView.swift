@@ -46,9 +46,10 @@ enum RecipeLibraryPagination {
 
 // MARK: - Carousel rules
 
-/// Pure carousel rules for one Recipe Library card: which embedded sample
-/// photos are shown, in what order, and how navigation wraps around. Keeping
-/// this separate from the views makes the behaviour unit-testable.
+/// Pure carousel rules shared by Recipe Library cards and the Recipe Editor
+/// image preview: which photos are shown, in what order, and how navigation
+/// wraps around. Keeping this separate from the views makes the behaviour
+/// unit-testable.
 enum RecipeCarousel {
     /// Photos ordered for display: the selected cover photo first (when it
     /// exists among the photos), then the remaining photos in their stored

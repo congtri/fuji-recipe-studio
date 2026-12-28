@@ -240,6 +240,11 @@ private struct PreviewRenderTrigger: Equatable {
     let showsReference: Bool
 }
 
+private enum PreviewCarouselZone: Equatable {
+    case previous
+    case next
+}
+
 struct PreviewCard: View {
     @Binding var sampleIndex: Int
     @Binding var selectedPhotoID: String?
@@ -255,6 +260,7 @@ struct PreviewCard: View {
     @State private var renderedImage: CGImage?
     @State private var rawSampleImage: NSImage?
     @State private var lastRenderStart: ContinuousClock.Instant?
+    @State private var hoverZone: PreviewCarouselZone?
 
     private var isReferenceMode: Bool { mode == .reference }
 
@@ -274,6 +280,37 @@ struct PreviewCard: View {
 
     private var currentSampleName: String {
         SampleImage.names[max(0, min(sampleIndex, SampleImage.names.count - 1))]
+    }
+
+    // MARK: Carousel (same interaction method as Recipe Library cards)
+
+    /// Bundled samples are the carousel source when the recipe has no embedded
+    /// sample photos and is not showing a legacy single reference photo.
+    private var usesBundledSampleCarousel: Bool {
+        photos.isEmpty && customImageURL == nil
+    }
+
+    /// Number of images the preview can switch between. A legacy custom photo
+    /// is a single image (no navigation).
+    private var carouselCount: Int {
+        if !photos.isEmpty { return photos.count }
+        if usesBundledSampleCarousel { return SampleImage.names.count }
+        return 0
+    }
+
+    private var carouselIndex: Int {
+        if !photos.isEmpty {
+            guard let selectedPhotoIndex else { return 0 }
+            return RecipeCarousel.clampedIndex(selectedPhotoIndex, count: photos.count)
+        }
+        if usesBundledSampleCarousel {
+            return RecipeCarousel.clampedIndex(sampleIndex, count: SampleImage.names.count)
+        }
+        return 0
+    }
+
+    private var showsCarouselNavigation: Bool {
+        RecipeCarousel.showsNavigation(photoCount: carouselCount)
     }
 
     private var request: PreviewRequest {
@@ -302,79 +339,92 @@ struct PreviewCard: View {
         VStack(spacing: 8) {
             GeometryReader { geometry in
                 ZStack {
-                    Color.black
-                    if isReferenceMode {
-                        if let customImage {
+                    // Visual layer: non-interactive so overflowing images never
+                    // block the panel header controls above the preview.
+                    ZStack {
+                        Color.black
+                        if isReferenceMode {
+                            if let customImage {
+                                AspectFitImage(
+                                    image: Image(nsImage: customImage),
+                                    sourceAspect: aspectRatio(of: customImage)
+                                )
+                            } else if customImageURL == nil, let rawSampleImage {
+                                AspectFitImage(
+                                    image: Image(nsImage: rawSampleImage),
+                                    sourceAspect: aspectRatio(of: rawSampleImage)
+                                )
+                            }
+                        } else if let renderedImage {
                             AspectFitImage(
-                                image: Image(nsImage: customImage),
-                                sourceAspect: aspectRatio(of: customImage)
-                            )
-                        } else if customImageURL == nil, let rawSampleImage {
-                            AspectFitImage(
-                                image: Image(nsImage: rawSampleImage),
-                                sourceAspect: aspectRatio(of: rawSampleImage)
+                                image: Image(decorative: renderedImage, scale: 1, orientation: .up),
+                                sourceAspect: renderedAspect
                             )
                         }
-                    } else if let renderedImage {
-                        AspectFitImage(
-                            image: Image(decorative: renderedImage, scale: 1, orientation: .up),
-                            sourceAspect: renderedAspect
+                        LinearGradient(
+                            colors: [Color.black.opacity(0.02), Color.black.opacity(0.28)],
+                            startPoint: .top,
+                            endPoint: .bottom
                         )
                     }
-                    LinearGradient(
-                        colors: [Color.black.opacity(0.02), Color.black.opacity(0.28)],
-                        startPoint: .top,
-                        endPoint: .bottom
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(alignment: .topLeading) {
+                        Text(L(isReferenceMode ? "preview.referenceTag" : "preview.tag"))
+                            .font(.system(size: 10, weight: .semibold))
+                            .tracking(0.8)
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(.ultraThinMaterial)
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(Color.black.opacity(0.38))
+                                }
+                            }
+                            .padding(.top, 12)
+                            .padding(.leading, 12)
+                    }
+                    .overlay(alignment: .bottomLeading) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(appState.currentRecipe.name)
+                                .font(.previewTitle)
+                                .foregroundStyle(Color.white)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            Text("\(appState.currentRecipe.filmSimulation.rawValue) · \(appState.cameraModel.displayName)")
+                                .font(.system(size: 11, weight: .regular))
+                                .foregroundStyle(Color.white.opacity(0.85))
+                                .lineLimit(1)
+                        }
+                        // Keep the title block clear of the bottom-center dots
+                        // when carousel navigation is visible.
+                        .frame(
+                            maxWidth: titleBlockMaxWidth(for: geometry.size.width) ?? .infinity,
+                            alignment: .leading
+                        )
+                        .shadow(color: Color.black.opacity(0.55), radius: 4, x: 0, y: 2)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 12)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(
+                        Text("\(L(isReferenceMode ? "preview.referenceAccessibilityLabel" : "editor.preview.accessibilityLabel")): \(appState.currentRecipe.name), \(appState.currentRecipe.filmSimulation.rawValue)")
                     )
+                    .accessibilityIdentifier("editor.previewImage")
+                    .allowsHitTesting(false)
+
+                    if showsCarouselNavigation {
+                        carouselControls(count: carouselCount, index: carouselIndex)
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                    }
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(alignment: .topLeading) {
-                    Text(L(isReferenceMode ? "preview.referenceTag" : "preview.tag"))
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(0.8)
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(.ultraThinMaterial)
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(Color.black.opacity(0.38))
-                            }
-                        }
-                        .padding(.top, 12)
-                        .padding(.leading, 12)
-                }
-                .overlay(alignment: .bottomLeading) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(appState.currentRecipe.name)
-                            .font(.previewTitle)
-                            .foregroundStyle(Color.white)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Text("\(appState.currentRecipe.filmSimulation.rawValue) · \(appState.cameraModel.displayName)")
-                            .font(.system(size: 11, weight: .regular))
-                            .foregroundStyle(Color.white.opacity(0.85))
-                            .lineLimit(1)
-                    }
-                    .shadow(color: Color.black.opacity(0.55), radius: 4, x: 0, y: 2)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 12)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(
-                    Text("\(L(isReferenceMode ? "preview.referenceAccessibilityLabel" : "editor.preview.accessibilityLabel")): \(appState.currentRecipe.name), \(appState.currentRecipe.filmSimulation.rawValue)")
-                )
-                .accessibilityIdentifier("editor.previewImage")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .frame(minHeight: 180)
-            // The scaled-to-fill image can overflow its clipped bounds; make
-            // the non-interactive image area transparent to hit testing so it
-            // never blocks the panel header controls above it.
-            .allowsHitTesting(false)
 
             if !photos.isEmpty {
                 samplePhotoRow
@@ -390,6 +440,122 @@ struct PreviewCard: View {
         }
         .task(id: currentSampleName) {
             rawSampleImage = SampleImage.nsImage(named: currentSampleName)
+        }
+    }
+
+    // MARK: Preview carousel
+
+    /// Maximum width of the bottom-left title block so it never runs under the
+    /// centered pagination dots. Nil when no dots are shown.
+    private func titleBlockMaxWidth(for containerWidth: CGFloat) -> CGFloat? {
+        guard showsCarouselNavigation else { return nil }
+        let dotsWidth = CGFloat(carouselCount) * 16 + 12
+        return max(80, (containerWidth - dotsWidth) / 2 - 18)
+    }
+
+    private func carouselControls(count: Int, index: Int) -> some View {
+        ZStack {
+            HStack(spacing: 0) {
+                carouselZone(.previous, count: count, index: index)
+                carouselZone(.next, count: count, index: index)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            paginationDots(count: count, index: index)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, 8)
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(swipeGesture(count: count))
+    }
+
+    private func carouselZone(_ zone: PreviewCarouselZone, count: Int, index: Int) -> some View {
+        Button {
+            carouselStep(zone, count: count, index: index)
+        } label: {
+            Rectangle()
+                .fill(Color.black.opacity(0.001))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: zone == .previous ? .leading : .trailing) {
+            Image(systemName: zone == .previous ? "chevron.left" : "chevron.right")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Color.white)
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(Color.black.opacity(0.38)))
+                .overlay(Circle().stroke(Color.white.opacity(0.28), lineWidth: 0.5))
+                .padding(.horizontal, 8)
+                .opacity(hoverZone == zone ? 1 : 0)
+                .allowsHitTesting(false)
+        }
+        .onHover { hovering in
+            if hovering {
+                hoverZone = zone
+            } else if hoverZone == zone {
+                hoverZone = nil
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: hoverZone)
+        .accessibilityLabel(Text(L(zone == .previous ? "library.previousImage" : "library.nextImage")))
+        .accessibilityIdentifier(zone == .previous ? "editor.carousel.previous" : "editor.carousel.next")
+    }
+
+    private func paginationDots(count: Int, index: Int) -> some View {
+        HStack(spacing: 0) {
+            ForEach(0..<count, id: \.self) { dotIndex in
+                let isActive = dotIndex == index
+                Button {
+                    carouselSelect(dotIndex)
+                } label: {
+                    Capsule(style: .continuous)
+                        .fill(isActive ? Color.white : Color.white.opacity(0.55))
+                        .frame(width: isActive ? 14 : 6, height: 6)
+                        .frame(width: 16, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(LF("editor.samplePhoto.caption", dotIndex + 1, count)))
+                .accessibilityAddTraits(isActive ? [.isSelected] : [])
+                .accessibilityIdentifier("editor.carousel.dot.\(dotIndex + 1)")
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 1)
+        .background(Capsule(style: .continuous).fill(Color.black.opacity(0.34)))
+        .animation(.easeOut(duration: 0.15), value: index)
+    }
+
+    private func swipeGesture(count: Int) -> some Gesture {
+        DragGesture(minimumDistance: 40)
+            .onEnded { value in
+                guard count > 1 else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                guard abs(dx) > 40, abs(dx) > abs(dy) else { return }
+                let index = carouselIndex
+                let target = dx < 0
+                    ? RecipeCarousel.nextIndex(from: index, count: count)
+                    : RecipeCarousel.previousIndex(from: index, count: count)
+                carouselSelect(target)
+            }
+    }
+
+    private func carouselStep(_ zone: PreviewCarouselZone, count: Int, index: Int) {
+        guard count > 1 else { return }
+        let target = zone == .next
+            ? RecipeCarousel.nextIndex(from: index, count: count)
+            : RecipeCarousel.previousIndex(from: index, count: count)
+        carouselSelect(target)
+    }
+
+    private func carouselSelect(_ index: Int) {
+        if !photos.isEmpty {
+            let target = RecipeCarousel.clampedIndex(index, count: photos.count)
+            selectedPhotoID = photos[target].id
+        } else if usesBundledSampleCarousel {
+            sampleIndex = RecipeCarousel.clampedIndex(index, count: SampleImage.names.count)
         }
     }
 

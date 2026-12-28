@@ -192,7 +192,14 @@ each recipe. On launch the app restores each recipe's assets from
 * **Editor preview**: the strip below the image shows the recipe's sample
   photos with a cover badge, **Set as cover**, **Add photo**, and a context menu.
   **Change photo** adds the first sample photo or replaces the selected one.
-  JPEG, HEIC and PNG files are accepted.
+  JPEG, HEIC and PNG files are accepted. The image area uses the same carousel
+  interaction as Recipe Library cards while keeping the existing preview design:
+  with more than one image (embedded sample photos, or the three bundled samples
+  when the recipe has no photos), the left/right image halves switch images with
+  wrap-around, the hovered side shows a chevron, horizontal swipe moves one
+  image, and centered clickable pagination dots show and jump to the current
+  image. The thumbnail row stays in sync; a single embedded photo and a legacy
+  single custom photo show no navigation controls.
 * **Editor topbar title**: double-click the recipe name to rename it inline
   (Return or clicking away commits, Escape cancels). Renaming uses the existing
   recipe rename path, so it is undoable and marks the recipe unsaved.

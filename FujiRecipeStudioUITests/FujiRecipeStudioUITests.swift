@@ -657,6 +657,83 @@ final class FujiRecipeStudioUITests: XCTestCase {
         XCTAssertTrue(waitUntil(timeout: 5) { !cancel.exists }, "Change photo panel should close after Cancel")
     }
 
+    // MARK: - 12b. Editor preview image carousel
+
+    func testEditorPreviewCarouselNavigatesPhotosWithZonesDotsAndSwipe() {
+        let preview = element("editor.previewImage")
+        waitFor(preview)
+
+        // The default recipe has six embedded photos, with sample_01 as cover.
+        let dot1 = element("editor.carousel.dot.1")
+        let dot2 = element("editor.carousel.dot.2")
+        let dot4 = element("editor.carousel.dot.4")
+        let dot6 = element("editor.carousel.dot.6")
+        waitFor(dot1)
+        for index in 1...6 {
+            XCTAssertTrue(element("editor.carousel.dot.\(index)").exists)
+        }
+        XCTAssertFalse(element("editor.carousel.dot.7").exists)
+        XCTAssertTrue(dot1.isSelected, "The cover photo is the initial preview image")
+        XCTAssertTrue(element("editor.samplePhoto.1").isSelected)
+
+        // Right zone → next photo; dots and the existing thumbnail strip stay in sync.
+        let next = element("editor.carousel.next")
+        let previous = element("editor.carousel.previous")
+        waitFor(next)
+        waitFor(previous)
+        clickCenter(of: next)
+        XCTAssertTrue(waitUntil(timeout: 2) { dot2.isSelected })
+        XCTAssertTrue(element("editor.samplePhoto.2").isSelected)
+        XCTAssertTrue(waitUntil(timeout: 2) { self.text("editor.samplePhotoCaption") == "Photo 2 of 6" })
+
+        // Left zone wraps from the first photo to the last; next wraps back to the first.
+        clickCenter(of: dot1)
+        XCTAssertTrue(waitUntil(timeout: 2) { dot1.isSelected })
+        clickCenter(of: previous)
+        XCTAssertTrue(waitUntil(timeout: 2) { dot6.isSelected }, "Previous from the first photo wraps to the last")
+        clickCenter(of: next)
+        XCTAssertTrue(waitUntil(timeout: 2) { dot1.isSelected }, "Next from the last photo wraps to the first")
+
+        // Clicking a dot jumps directly to that photo.
+        clickCenter(of: dot4)
+        XCTAssertTrue(waitUntil(timeout: 2) { dot4.isSelected })
+        XCTAssertTrue(element("editor.samplePhoto.4").isSelected)
+
+        // Horizontal swipe moves one photo in each direction.
+        preview.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.45))
+            .press(forDuration: 0.05, thenDragTo: preview.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.45)))
+        XCTAssertTrue(waitUntil(timeout: 2) { self.element("editor.carousel.dot.5").isSelected }, "Swiping left shows the next photo")
+        preview.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.45))
+            .press(forDuration: 0.05, thenDragTo: preview.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.45)))
+        XCTAssertTrue(waitUntil(timeout: 2) { dot4.isSelected }, "Swiping right shows the previous photo")
+    }
+
+    func testEditorPreviewCarouselIncludesBundledSamplesForNewRecipe() {
+        pressCommand("n")
+        XCTAssertTrue(
+            waitUntil(timeout: 5) { (self.element("toolbar.recipeName").value as? String) == "Untitled" },
+            "New recipe should open in the editor"
+        )
+
+        // A new recipe has no embedded photos, so the preview carousel switches
+        // the three bundled sample images.
+        let dot1 = element("editor.carousel.dot.1")
+        let dot2 = element("editor.carousel.dot.2")
+        waitFor(dot1)
+        XCTAssertTrue(dot1.isSelected)
+        XCTAssertTrue(element("editor.carousel.dot.3").exists)
+        XCTAssertFalse(element("editor.carousel.dot.4").exists)
+        waitForText("editor.sampleCaption", equals: "Sample image 01 / 03")
+
+        clickCenter(of: element("editor.carousel.next"))
+        XCTAssertTrue(waitUntil(timeout: 2) { dot2.isSelected })
+        waitForText("editor.sampleCaption", equals: "Sample image 02 / 03")
+
+        clickCenter(of: element("editor.carousel.dot.3"))
+        XCTAssertTrue(waitUntil(timeout: 2) { self.element("editor.carousel.dot.3").isSelected })
+        waitForText("editor.sampleCaption", equals: "Sample image 03 / 03")
+    }
+
     // MARK: - 11. Import cancel keeps the topbar anchored
 
     func testImportCancelKeepsTopbarAnchored() {
