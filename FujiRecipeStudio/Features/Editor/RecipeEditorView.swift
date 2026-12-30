@@ -233,14 +233,64 @@ private struct RecipeSettingsPanel: View {
                     .frame(height: 1)
                     .padding(.vertical, compact ? 8 : 12)
                 pickerGrid
-                Spacer(minLength: 6)
+                Rectangle()
+                    .fill(Color.lineSoft)
+                    .frame(height: 1)
+                    .padding(.vertical, compact ? 8 : 12)
+                additionalSettingsSection
+                Spacer(minLength: compact ? 6 : 8)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    /// Manual camera settings kept with the recipe as guidance. They are not
+    /// parameters written to the camera, so they are shown as read-only text.
+    private var additionalSettingsSection: some View {
+        let setting = appState.currentRecipe.additionalSetting
+        return VStack(alignment: .leading, spacing: compact ? 6 : 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("editor.additionalSettings.title"))
+                    .font(.panelTitle)
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                Text(L("editor.additionalSettings.manual"))
+                    .font(.panelHint)
+                    .foregroundStyle(Color.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(alignment: .top, spacing: 14) {
+                AdditionalSettingValue(
+                    label: L("editor.additionalSettings.iso"),
+                    value: setting.isoSetting,
+                    recipeID: appState.currentRecipe.id,
+                    identifier: "editor.additionalSettings.isoSetting",
+                    onCommit: { appState.setAdditionalISOSetting($0) }
+                )
+                AdditionalSettingValue(
+                    label: L("editor.additionalSettings.exposureCompensation"),
+                    value: setting.exposureCompensation,
+                    recipeID: appState.currentRecipe.id,
+                    identifier: "editor.additionalSettings.exposureCompensation",
+                    onCommit: { appState.setAdditionalExposureCompensation($0) }
+                )
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("editor.additionalSettings")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("editor.additionalSettings.dynamicRangeCommentLabel"))
+                    .font(.controlLabel)
+                    .foregroundStyle(Color.textPrimary)
+                    .accessibilityIdentifier("editor.additionalSettings.dynamicRangeCommentLabel")
                 Text(L("editor.isoNote"))
                     .font(.helperText)
                     .foregroundStyle(Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("editor.isoNote")
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
@@ -319,5 +369,91 @@ private struct RecipeSettingsPanel: View {
                 ParameterPickerView(key: key)
             }
         }
+    }
+}
+
+/// Label/value pair for one manual camera setting. Double-clicking the value
+/// turns it into an inline text field; Return (or clicking away) commits,
+/// Escape cancels.
+private struct AdditionalSettingValue: View {
+    let label: String
+    let value: String
+    let recipeID: UUID
+    let identifier: String
+    let onCommit: (String) -> Void
+
+    @State private var isEditing = false
+    @State private var draft = ""
+    @FocusState private var fieldFocused: Bool
+
+    var body: some View {
+        let displayedValue = value.isEmpty ? L("editor.additionalSettings.notSet") : value
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.controlLabel)
+                .foregroundStyle(Color.textPrimary)
+                .lineLimit(1)
+            if isEditing {
+                TextField("", text: $draft)
+                    .textFieldStyle(.plain)
+                    .font(.controlValue)
+                    .foregroundStyle(Color.textPrimary)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+                    .background(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(Color.controlBg)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .stroke(Color.accent.opacity(0.75), lineWidth: 1)
+                    )
+                    .focused($fieldFocused)
+                    .onSubmit { commit() }
+                    .onExitCommand { cancel() }
+                    .onAppear { fieldFocused = true }
+                    .onChange(of: fieldFocused) { _, focused in
+                        if !focused, isEditing { commit() }
+                    }
+                    .accessibilityLabel(Text(label))
+                    .accessibilityIdentifier("\(identifier).field")
+            } else {
+                Text(displayedValue)
+                    .font(.controlValue)
+                    .foregroundStyle(value.isEmpty ? Color.textTertiary : Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(2)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { beginEditing() }
+                    .help(L("editor.additionalSettings.editHelp"))
+                    .accessibilityIdentifier(identifier)
+                    .accessibilityLabel(Text(label))
+                    .accessibilityValue(Text(displayedValue))
+                    .accessibilityHint(Text(L("editor.additionalSettings.editHelp")))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: recipeID) { _, _ in cancel() }
+    }
+
+    private func beginEditing() {
+        draft = value
+        isEditing = true
+    }
+
+    private func commit() {
+        guard isEditing else { return }
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        isEditing = false
+        fieldFocused = false
+        if trimmed != value {
+            onCommit(trimmed)
+        }
+    }
+
+    private func cancel() {
+        isEditing = false
+        fieldFocused = false
+        draft = value
     }
 }

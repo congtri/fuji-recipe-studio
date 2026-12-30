@@ -984,6 +984,18 @@ def validate_recipe_json(
     recipe_url = recipe.get("recipe_url")
     if recipe_url is not None and (not isinstance(recipe_url, str) or not is_valid_http_url(recipe_url)):
         fail(f"Invalid recipe_url '{recipe_url}'")
+    additional_setting = recipe.get("additionalSetting")
+    if additional_setting is not None:
+        if not isinstance(additional_setting, dict):
+            fail("additionalSetting must be an object")
+        for key, value in additional_setting.items():
+            if key not in ("isoSetting", "exposureCompensation"):
+                fail(f"Unsupported additionalSetting '{key}'")
+            if not isinstance(value, str):
+                fail(f"additionalSetting.{key} must be a string")
+    for legacy_key in ("isoSetting", "exposureCompensation"):
+        if legacy_key in recipe and not isinstance(recipe[legacy_key], str):
+            fail(f"{legacy_key} must be a string")
 
     parameters = recipe.get("parameters")
     if not isinstance(parameters, dict):

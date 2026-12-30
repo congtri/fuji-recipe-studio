@@ -23,9 +23,13 @@ Classic-Chrome.frecipe
   checksums and the optional checksum of the original imported file).
 * `recipe.json` – the existing recipe model (film simulation, parameters,
   camera model, timestamps, preview mode, legacy reference image id) plus
-  `cover_photo_id`, `isFavorite` (optional; missing means `false`) and
+  `cover_photo_id`, `isFavorite` (optional; missing means `false`),
   `recipe_url` (optional canonical source article URL; missing in older
-  recipes/packages means no source link). `cover_photo_id` references an
+  recipes/packages means no source link) and `additionalSetting` (optional
+  `{ "isoSetting", "exposureCompensation" }` source text for settings applied
+  manually on the camera with a dial or menu; never written by the app). The
+  app also decodes older packages that stored `isoSetting` and
+  `exposureCompensation` as top-level fields. `cover_photo_id` references an
   embedded photo; when it is absent or `null`, the first sample photo is the
   cover, and a recipe without sample photos stores `null`.
 * `thumbnail.jpg` – the dedicated 4:3-display thumbnail. It is a separate asset,

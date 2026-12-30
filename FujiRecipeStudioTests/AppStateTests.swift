@@ -443,6 +443,48 @@ final class AppStateTests: XCTestCase {
         XCTAssertEqual(state.recipes.filter(\.isFavorite).map(\.id), [original.id, copy.id])
     }
 
+    @MainActor
+    func testDuplicateRecipeCopiesAdditionalSetting() {
+        let (state, _) = makeState()
+        var original = state.recipes[0]
+        original.additionalSetting = AdditionalSetting(
+            isoSetting: "Auto up to ISO 6400",
+            exposureCompensation: "0 to +2/3 (typically)"
+        )
+        state.recipes[0] = original
+        let copy = state.duplicate(original)
+        XCTAssertEqual(copy.additionalSetting, original.additionalSetting)
+        XCTAssertEqual(
+            state.recipes.first(where: { $0.id == copy.id })?.additionalSetting.isoSetting,
+            "Auto up to ISO 6400"
+        )
+    }
+
+    @MainActor
+    func testEditingAdditionalSettingMarksDirtyAndIsUndoable() {
+        let (state, _) = makeState()
+        let undo = makeUndoManager()
+        state.attachUndoManager(undo)
+        XCTAssertFalse(state.isDirty)
+
+        undo.beginUndoGrouping()
+        state.setAdditionalISOSetting("Auto up to ISO 6400")
+        state.setAdditionalExposureCompensation("0 to +2/3 (typically)")
+        undo.endUndoGrouping()
+
+        XCTAssertEqual(state.currentRecipe.additionalSetting.isoSetting, "Auto up to ISO 6400")
+        XCTAssertEqual(state.currentRecipe.additionalSetting.exposureCompensation, "0 to +2/3 (typically)")
+        XCTAssertTrue(state.isDirty)
+        XCTAssertTrue(undo.canUndo)
+
+        undo.undo()
+        XCTAssertTrue(state.currentRecipe.additionalSetting.isEmpty)
+        XCTAssertFalse(state.isDirty)
+        undo.redo()
+        XCTAssertEqual(state.currentRecipe.additionalSetting.isoSetting, "Auto up to ISO 6400")
+        XCTAssertTrue(state.isDirty)
+    }
+
     // MARK: - Profiles
 
     func testSettingDefaultProfileClearsAllOthers() {

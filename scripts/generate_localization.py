@@ -34,6 +34,22 @@ T = {
     ),
 
     # Toolbar / editor
+    "editor.additionalSettings.dynamicRangeCommentLabel": (
+        "Dynamic Range Comment:",
+        "Nhận xét Dynamic Range:",
+    ),
+    "editor.additionalSettings.editHelp": ("Double-click to edit", "Nháy đúp để chỉnh sửa"),
+    "editor.additionalSettings.exposureCompensation": (
+        "Exposure Compensation",
+        "Bù phơi sáng",
+    ),
+    "editor.additionalSettings.iso": ("ISO", "ISO"),
+    "editor.additionalSettings.manual": (
+        "Set manually on the camera (dial or menu)",
+        "Đặt thủ công trên máy ảnh (vòng xoay hoặc menu)",
+    ),
+    "editor.additionalSettings.notSet": ("Not specified", "Chưa xác định"),
+    "editor.additionalSettings.title": ("Additional settings", "Thiết lập bổ sung"),
     "editor.cameraModel.label": ("Camera model", "Dòng máy ảnh"),
     "editor.isoNote": (
         "DR200 and DR400 need an ISO at least one or two stops above the camera's base ISO. ISO is not set in this version.",
@@ -80,6 +96,18 @@ T = {
     "screen.library.title": ("Recipe Library", "Thư viện công thức"),
     "screen.profiles.title": ("Camera Profile", "Hồ sơ máy ảnh"),
     "screen.settings.title": ("Settings", "Cài đặt"),
+
+    # Quit confirmation
+    "quit.confirm": ("Exit", "Thoát"),
+    "quit.message": (
+        "Are you sure you want to exit the app?",
+        "Bạn có chắc muốn thoát ứng dụng?",
+    ),
+    "quit.title": ("Exit Fuji Recipe Studio?", "Thoát Fuji Recipe Studio?"),
+    "quit.unsavedMessage": (
+        "“%@” has been updated but not saved. If you exit now, those changes will be lost.",
+        "“%@” đã được cập nhật nhưng chưa lưu. Nếu thoát bây giờ, các thay đổi sẽ bị mất.",
+    ),
 
     # Sidebar
     "sidebar.workspace": ("WORKSPACE", "KHÔNG GIAN LÀM VIỆC"),

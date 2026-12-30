@@ -535,6 +535,38 @@ final class AppState {
         setParameter(.wbShift, to: .wbShift(r: min(max(r, -9), 9), b: min(max(b, -9), 9)))
     }
 
+    /// Updates the informational ISO text shown in the Recipe Editor. This is
+    /// manual camera guidance, not a parameter sent to the camera.
+    func setAdditionalISOSetting(_ value: String) {
+        var updated = currentRecipe.additionalSetting
+        updated.isoSetting = value
+        applyAdditionalSetting(updated, actionLabelKey: "editor.additionalSettings.iso")
+    }
+
+    /// Updates the informational exposure compensation text shown in the
+    /// Recipe Editor. This is manual camera guidance, not a camera parameter.
+    func setAdditionalExposureCompensation(_ value: String) {
+        var updated = currentRecipe.additionalSetting
+        updated.exposureCompensation = value
+        applyAdditionalSetting(updated, actionLabelKey: "editor.additionalSettings.exposureCompensation")
+    }
+
+    private func applyAdditionalSetting(_ value: AdditionalSetting, actionLabelKey: String) {
+        let old = currentRecipe.additionalSetting
+        guard old != value else { return }
+        if let undoManager {
+            undoManager.registerUndo(withTarget: self) { target in
+                MainActor.assumeIsolated {
+                    target.applyAdditionalSetting(old, actionLabelKey: actionLabelKey)
+                }
+            }
+            undoManager.setActionName(LF("undo.action.parameter", L(actionLabelKey)))
+        }
+        coalescer.reset()
+        currentRecipe.additionalSetting = value
+        recomputeDirty()
+    }
+
     /// Sets manual Color Temperature WB. The value snaps to the closest
     /// settable Kelvin value for the effective camera capabilities.
     func setWhiteBalanceKelvin(_ kelvin: Int) {
@@ -1147,7 +1179,8 @@ final class AppState {
             previewMode: base.previewMode,
             coverPhotoID: base.coverPhotoID,
             isFavorite: base.isFavorite,
-            recipeURL: base.recipeURL
+            recipeURL: base.recipeURL,
+            additionalSetting: base.additionalSetting
         )
         // Sample photos and thumbnail are copied as files, so no recompression
         // or thumbnail regeneration happens for the duplicate.

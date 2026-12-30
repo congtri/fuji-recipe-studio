@@ -85,8 +85,16 @@ def build_recipe_json(parsed: dict[str, Any], recipe_id: str | None = None) -> d
     }
     if recipe_url:
         recipe["recipe_url"] = recipe_url
-    # Source text for ISO and exposure compensation, kept as written (for comments).
-    recipe.update(normalized.get("shooting_settings") or {})
+    # Source text for ISO and exposure compensation, kept as written for the
+    # Recipe Editor's manual camera settings section.
+    shooting_settings = normalized.get("shooting_settings") or {}
+    additional_setting = {
+        key: shooting_settings[key]
+        for key in ("isoSetting", "exposureCompensation")
+        if key in shooting_settings
+    }
+    if additional_setting:
+        recipe["additionalSetting"] = additional_setting
 
     try:
         validate_recipe_json(

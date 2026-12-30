@@ -40,6 +40,10 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
     /// carry the canonical source URL; recipes saved before this field existed
     /// decode with `nil`.
     var recipeURL: URL?
+    /// Optional settings the user applies manually on the camera (dial or
+    /// menu). They are shown in the Recipe Editor as guidance and are never
+    /// written by the app. Legacy recipes decode with empty values.
+    var additionalSetting: AdditionalSetting
 
     init(
         id: UUID = UUID(),
@@ -53,7 +57,8 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         previewMode: PreviewMode = .reference,
         coverPhotoID: String? = nil,
         isFavorite: Bool = false,
-        recipeURL: URL? = nil
+        recipeURL: URL? = nil,
+        additionalSetting: AdditionalSetting = AdditionalSetting()
     ) {
         self.id = id
         self.name = name
@@ -67,6 +72,7 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         self.coverPhotoID = coverPhotoID
         self.isFavorite = isFavorite
         self.recipeURL = recipeURL
+        self.additionalSetting = additionalSetting
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -74,11 +80,16 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         case coverPhotoID = "cover_photo_id"
         case isFavorite
         case recipeURL = "recipe_url"
+        case additionalSetting
     }
 
     /// Older builds may have used the camelCase key; accept both when reading.
+    /// Older importer output stored ISO and exposure compensation as top-level
+    /// fields; those are accepted as a fallback for `additionalSetting`.
     private enum AlternateCodingKeys: String, CodingKey {
         case coverPhotoID
+        case isoSetting
+        case exposureCompensation
     }
 
     init(from decoder: Decoder) throws {
@@ -110,6 +121,18 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         // Missing `recipe_url` (legacy recipes and older packages) means no link.
         let rawRecipeURL = try? c.decodeIfPresent(String.self, forKey: .recipeURL)
         recipeURL = Self.validExternalURL(rawRecipeURL)
+        // Missing `additionalSetting` means no manual camera notes. Older
+        // importer output stored the two values at the top level.
+        if let nested = try? c.decode(AdditionalSetting.self, forKey: .additionalSetting) {
+            additionalSetting = nested
+        } else {
+            let legacyISO = (try? alternate?.decodeIfPresent(String.self, forKey: .isoSetting)) ?? ""
+            let legacyExposure = (try? alternate?.decodeIfPresent(String.self, forKey: .exposureCompensation)) ?? ""
+            additionalSetting = AdditionalSetting(
+                isoSetting: legacyISO,
+                exposureCompensation: legacyExposure
+            )
+        }
     }
 
     /// Only absolute http/https URLs are accepted for the external recipe link.
@@ -143,6 +166,9 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         try c.encode(isFavorite, forKey: .isFavorite)
         if let recipeURL {
             try c.encode(recipeURL.absoluteString, forKey: .recipeURL)
+        }
+        if !additionalSetting.isEmpty {
+            try c.encode(additionalSetting, forKey: .additionalSetting)
         }
     }
 

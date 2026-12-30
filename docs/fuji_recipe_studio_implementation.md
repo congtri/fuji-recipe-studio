@@ -188,8 +188,25 @@ struct Recipe: Identifiable, Codable, Equatable {
     var updatedAt: Date
     var isFavorite: Bool = false   // starred in Recipe Library; favorites are listed first
     var recipeURL: URL? = nil      // optional canonical source article link
+    var additionalSetting: AdditionalSetting = AdditionalSetting()
+}
+
+struct AdditionalSetting: Codable, Equatable {
+    var isoSetting: String = ""           // source text, e.g. "Auto, up to ISO 6400"
+    var exposureCompensation: String = "" // source text, e.g. "+1/3 to +2/3 (typically)"
 }
 ```
+
+`additionalSetting` holds informational settings the photographer sets
+manually on the camera (dial or menu): ISO and exposure compensation. The
+Recipe Editor shows them in an **Additional settings** section with a note
+that they are set manually on the camera and the Dynamic Range ISO comment.
+Double-clicking a value edits it inline and marks the recipe as unsaved.
+They are not parameters, are not part of the transfer plan and are never
+written to the camera. Older recipes
+without the object decode with empty values; top-level `isoSetting` and
+`exposureCompensation` fields from older importer output are accepted as a
+fallback.
 
 ### 4.3 RecipeParameters
 

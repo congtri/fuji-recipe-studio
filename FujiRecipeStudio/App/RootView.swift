@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct RootView: View {
     @Environment(AppState.self) private var appState
+    @State private var isQuitConfirmationPresented = false
 
     var body: some View {
         @Bindable var state = appState
@@ -28,15 +29,20 @@ struct RootView: View {
         .background(Color.bgApp)
         .background(UndoManagerBinder())
         .background(
-            WindowAccessor { window in
-                window.titleVisibility = .hidden
-                window.titlebarAppearsTransparent = true
-                window.backgroundColor = NSColor.token("bg.app")
-                if let undoManager = window.undoManager {
-                    appState.attachUndoManager(undoManager)
+            WindowAccessor(
+                onWindow: { window in
+                    window.titleVisibility = .hidden
+                    window.titlebarAppearsTransparent = true
+                    window.backgroundColor = NSColor.token("bg.app")
+                    if let undoManager = window.undoManager {
+                        appState.attachUndoManager(undoManager)
+                    }
+                    appState.updateWindowSize(window.frame.size)
+                },
+                onCloseRequest: {
+                    isQuitConfirmationPresented = true
                 }
-                appState.updateWindowSize(window.frame.size)
-            }
+            )
         )
         .sheet(item: $state.unsavedPrompt) { prompt in
             UnsavedChangesSheet(prompt: prompt)
@@ -99,6 +105,21 @@ struct RootView: View {
             }
         } message: {
             Text(appState.packageErrorMessage ?? "")
+        }
+        .alert(
+            L("quit.title"),
+            isPresented: $isQuitConfirmationPresented
+        ) {
+            Button(L("common.cancel"), role: .cancel) {}
+            Button(L("quit.confirm"), role: .destructive) {
+                NSApp.terminate(nil)
+            }
+        } message: {
+            Text(
+                appState.isDirty
+                    ? LF("quit.unsavedMessage", appState.currentRecipe.name)
+                    : L("quit.message")
+            )
         }
         .onChange(of: appState.screen) { _, _ in
             appState.hideAllTooltips()

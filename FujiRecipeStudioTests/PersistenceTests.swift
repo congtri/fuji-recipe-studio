@@ -215,6 +215,77 @@ final class PersistenceTests: XCTestCase {
         XCTAssertNil(invalid.recipeURL, "Only absolute http/https recipe links are accepted")
     }
 
+    func testAdditionalSettingRoundTripAndLegacyCompatibility() throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+
+        let legacyJSON = """
+        {
+          "name": "Legacy",
+          "filmSimulation": "Classic Chrome",
+          "parameters": {},
+          "cameraModel": "xt4"
+        }
+        """
+        let legacy = try decoder.decode(Recipe.self, from: Data(legacyJSON.utf8))
+        XCTAssertTrue(legacy.additionalSetting.isEmpty, "Older recipes decode with no manual camera settings")
+
+        let nestedJSON = """
+        {
+          "name": "Imported",
+          "filmSimulation": "PRO Neg. Hi",
+          "parameters": {},
+          "cameraModel": "xt30",
+          "additionalSetting": {
+            "isoSetting": "Auto up to ISO 6400",
+            "exposureCompensation": "0 to +2/3 (typically)"
+          }
+        }
+        """
+        let nested = try decoder.decode(Recipe.self, from: Data(nestedJSON.utf8))
+        XCTAssertEqual(nested.additionalSetting.isoSetting, "Auto up to ISO 6400")
+        XCTAssertEqual(nested.additionalSetting.exposureCompensation, "0 to +2/3 (typically)")
+
+        // Older importer output stored the two values at the top level.
+        let topLevelJSON = """
+        {
+          "name": "Older Import",
+          "filmSimulation": "Classic Chrome",
+          "parameters": {},
+          "isoSetting": "ISO 800",
+          "exposureCompensation": "+1/3 to +2/3 (typically)"
+        }
+        """
+        let topLevel = try decoder.decode(Recipe.self, from: Data(topLevelJSON.utf8))
+        XCTAssertEqual(topLevel.additionalSetting.isoSetting, "ISO 800")
+        XCTAssertEqual(topLevel.additionalSetting.exposureCompensation, "+1/3 to +2/3 (typically)")
+
+        let recipe = Recipe(
+            name: "Manual",
+            additionalSetting: AdditionalSetting(
+                isoSetting: "Auto, up to ISO 3200",
+                exposureCompensation: "-1/3 (typically)"
+            )
+        )
+        let encoded = try encoder.encode(recipe)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let nestedObject = try XCTUnwrap(object["additionalSetting"] as? [String: Any])
+        XCTAssertEqual(nestedObject["isoSetting"] as? String, "Auto, up to ISO 3200")
+        XCTAssertEqual(nestedObject["exposureCompensation"] as? String, "-1/3 (typically)")
+        XCTAssertNil(object["isoSetting"])
+        XCTAssertNil(object["exposureCompensation"])
+        XCTAssertEqual(try decoder.decode(Recipe.self, from: encoded).additionalSetting, recipe.additionalSetting)
+
+        let plain = try decoder.decode(Recipe.self, from: try encoder.encode(Recipe(name: "Plain")))
+        XCTAssertTrue(plain.additionalSetting.isEmpty)
+        let plainObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: try encoder.encode(Recipe(name: "Plain"))) as? [String: Any]
+        )
+        XCTAssertNil(plainObject["additionalSetting"], "Empty manual settings are omitted from JSON")
+    }
+
     func testRecipeStoreSavesCopiesAndDeletesReferenceImages() throws {
         let directory = makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

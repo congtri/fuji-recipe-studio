@@ -51,8 +51,12 @@ def test_recipe_json_uses_short_name_and_keeps_raw_iso_and_exposure():
         )
     )
     assert recipe["name"] == "Grizzly Ride"
-    assert recipe["isoSetting"] == "Auto, up to ISO 6400"
-    assert recipe["exposureCompensation"] == "+1/3 to +2/3 (typically)"
+    assert recipe["additionalSetting"] == {
+        "isoSetting": "Auto, up to ISO 6400",
+        "exposureCompensation": "+1/3 to +2/3 (typically)",
+    }
+    assert "isoSetting" not in recipe
+    assert "exposureCompensation" not in recipe
 
 
 def test_iso_and_exposure_are_not_reported_as_unmapped():

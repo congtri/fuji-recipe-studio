@@ -5,15 +5,18 @@ import AppKit
 /// frame-size changes so the layout can adapt to compact heights and widths.
 struct WindowAccessor: NSViewRepresentable {
     let onWindow: @MainActor (NSWindow) -> Void
+    var onCloseRequest: (@MainActor () -> Void)? = nil
 
     func makeNSView(context: Context) -> WindowProbeView {
         let view = WindowProbeView()
         view.onWindow = onWindow
+        view.onCloseRequest = onCloseRequest
         return view
     }
 
     func updateNSView(_ nsView: WindowProbeView, context: Context) {
         nsView.onWindow = onWindow
+        nsView.onCloseRequest = onCloseRequest
         if let window = nsView.window {
             nsView.attach(to: window)
         }
@@ -22,6 +25,7 @@ struct WindowAccessor: NSViewRepresentable {
     @MainActor
     final class WindowProbeView: NSView {
         var onWindow: ((NSWindow) -> Void)?
+        var onCloseRequest: (() -> Void)?
         private weak var observedWindow: NSWindow?
 
         override func viewDidMoveToWindow() {
@@ -29,8 +33,22 @@ struct WindowAccessor: NSViewRepresentable {
             attach(to: window)
         }
 
+        @objc private func closeButtonPressed(_ sender: Any?) {
+            onCloseRequest?()
+        }
+
+        /// Routes the titlebar close button through `onCloseRequest` so the app
+        /// can ask for confirmation before exiting.
+        private func installCloseButtonTarget(on window: NSWindow) {
+            guard onCloseRequest != nil,
+                  let button = window.standardWindowButton(.closeButton) else { return }
+            button.target = self
+            button.action = #selector(closeButtonPressed(_:))
+        }
+
         func attach(to window: NSWindow?) {
             guard let window else { return }
+            installCloseButtonTarget(on: window)
             if observedWindow === window { return }
             observedWindow = window
 

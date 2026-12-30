@@ -106,6 +106,10 @@ def test_import_recipes_end_to_end_downloads_normalizes_and_exports(tmp_path):
     assert names == {"manifest.json", "recipe.json", "photos/sample_01.jpg", "thumbnail.jpg"}
     assert recipe["recipe_url"] == GOOD_CANONICAL
     assert recipe["cover_photo_id"] == "sample_01"
+    assert recipe["additionalSetting"] == {
+        "isoSetting": "Auto, up to ISO 6400",
+        "exposureCompensation": "+1/3 to +1 (typically)",
+    }
     assert recipe["parameters"]["whiteBalanceKelvin"] == 5000
     assert manifest["recipe_id"] == recipe["id"]
     assert manifest["photos"][0]["id"] == "sample_01"

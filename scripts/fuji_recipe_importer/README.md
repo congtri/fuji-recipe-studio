@@ -70,9 +70,9 @@ output/
 └── discovered_urls.json   # after --dry-run
 ```
 
-Each package contains the app's `recipe.json` keys: `cameraModel`, `cover_photo_id`, `createdAt`, `filmSimulation`, `id`, `isFavorite`, `name`, `parameters`, `previewMode`, `updatedAt`, and `recipe_url` (when a valid source URL was captured). Each package file is named after the article title (for example `Fujifilm-X-E4-X-Trans-IV-Film-Simulation-Recipe-Grizzly-Ride.frecipe`). Inside the package, `name` is the recipe name alone (`Grizzly Ride`).
+Each package contains the app's `recipe.json` keys: `cameraModel`, `cover_photo_id`, `createdAt`, `filmSimulation`, `id`, `isFavorite`, `name`, `parameters`, `previewMode`, `updatedAt`, `additionalSetting` (when ISO or exposure compensation was captured), and `recipe_url` (when a valid source URL was captured). Each package file is named after the article title (for example `Fujifilm-X-E4-X-Trans-IV-Film-Simulation-Recipe-Grizzly-Ride.frecipe`). Inside the package, `name` is the recipe name alone (`Grizzly Ride`).
 
-ISO and exposure compensation are kept as the source text, exactly as written, in two top-level fields of `recipe.json`: `isoSetting` (for example `Auto, up to ISO 6400`) and `exposureCompensation` (for example `+1/3 to +2/3 (typically)`). The app's parameter list has no field for them, so they sit beside `parameters` rather than inside it, and they are also listed in `imported.json` under `shooting_settings`. Neither produces a warning.
+ISO and exposure compensation are kept as the source text, exactly as written, inside `additionalSetting` in `recipe.json`: `isoSetting` (for example `Auto, up to ISO 6400`) and `exposureCompensation` (for example `+1/3 to +2/3 (typically)`). They are settings the photographer applies manually on the camera (dial or menu); the app's parameter list does not send them, so they sit beside `parameters` rather than inside it and are shown in the Recipe Editor's Additional settings section. They are also listed in `imported.json` under `shooting_settings`. Neither produces a warning. Older packages with top-level `isoSetting` / `exposureCompensation` fields are still decoded by the app.
 
 White balance written as `xx/yy` is resolved in order: `xx` if the camera supports it, then `yy` if the camera supports it, otherwise `Auto` (with a `white_balance_fallback` warning).
 
