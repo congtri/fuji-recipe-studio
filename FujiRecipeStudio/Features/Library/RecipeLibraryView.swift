@@ -86,6 +86,28 @@ enum RecipeCarousel {
     }
 }
 
+// MARK: - External recipe links
+
+/// Validation and opening of optional recipe source links shared by the
+/// Recipe Library cards. Only absolute http/https URLs become clickable.
+enum RecipeLibraryLink {
+    static func url(for recipe: Recipe) -> URL? {
+        guard let url = recipe.recipeURL,
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = url.host,
+              !host.isEmpty else {
+            return nil
+        }
+        return url
+    }
+
+    @MainActor
+    static func open(_ url: URL) {
+        NSWorkspace.shared.open(url)
+    }
+}
+
 // MARK: - Card metrics
 
 /// Card metrics for the Recipe Library. Each card is dominated by a 4:3 image
@@ -654,6 +676,34 @@ private struct LibraryRecipeCard: View {
 
     // MARK: Info row
 
+    @ViewBuilder
+    private var recipeNameLabel: some View {
+        if let url = RecipeLibraryLink.url(for: recipe) {
+            Button {
+                RecipeLibraryLink.open(url)
+            } label: {
+                Text(recipe.name)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Color.accent)
+                    .underline(true, color: Color.accent.opacity(0.4))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .buttonStyle(.plain)
+            .help(L("library.openSource"))
+            .accessibilityLabel(Text(recipe.name))
+            .accessibilityHint(Text(L("library.openSource")))
+            .accessibilityIdentifier("library.name.\(recipe.name)")
+        } else {
+            Text(recipe.name)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Color.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .accessibilityIdentifier("library.name.\(recipe.name)")
+        }
+    }
+
     private var infoBlock: some View {
         HStack(alignment: .center, spacing: 6) {
             VStack(alignment: .leading, spacing: 2) {
@@ -673,12 +723,7 @@ private struct LibraryRecipeCard: View {
                     .accessibilityAddTraits(recipe.isFavorite ? [.isSelected] : [])
                     .accessibilityIdentifier("library.favorite.\(recipe.name)")
 
-                    Text(recipe.name)
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Color.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .accessibilityIdentifier("library.name.\(recipe.name)")
+                    recipeNameLabel
                 }
                 Text(metadataLine)
                     .font(.system(size: 10, weight: .regular))

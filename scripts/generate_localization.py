@@ -351,6 +351,10 @@ T = {
     "library.favorite.remove": ("Remove from favorites", "Bỏ khỏi yêu thích"),
     "library.hint": ("All your saved recipes", "Tất cả công thức đã lưu của bạn"),
     "library.nextImage": ("Next photo", "Ảnh tiếp theo"),
+    "library.openSource": (
+        "Open original recipe in browser",
+        "Mở công thức gốc trong trình duyệt",
+    ),
     "library.nextPage": ("Next page", "Trang sau"),
     "library.noRecipes": (
         "No recipes yet. Create one to get started.",

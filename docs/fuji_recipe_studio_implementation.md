@@ -187,6 +187,7 @@ struct Recipe: Identifiable, Codable, Equatable {
     var createdAt: Date
     var updatedAt: Date
     var isFavorite: Bool = false   // starred in Recipe Library; favorites are listed first
+    var recipeURL: URL? = nil      // optional canonical source article link
 }
 ```
 

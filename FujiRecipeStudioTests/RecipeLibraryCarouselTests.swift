@@ -70,6 +70,23 @@ final class RecipeLibraryCarouselTests: XCTestCase {
         XCTAssertEqual(RecipeCarousel.previousIndex(from: 0, count: 0), 0)
     }
 
+    // MARK: - Recipe links
+
+    func testLibraryLinkIsAvailableOnlyForHTTPURLs() {
+        var recipe = Recipe(name: "Linked")
+        XCTAssertNil(RecipeLibraryLink.url(for: recipe), "Recipes without recipe_url are not links")
+
+        let sourceURL = URL(string: "https://fujixweekly.com/2024/03/27/pro-negative-160c-fujifilm-x100vi-film-simulation-recipe/")!
+        recipe.recipeURL = sourceURL
+        XCTAssertEqual(RecipeLibraryLink.url(for: recipe), sourceURL)
+
+        recipe.recipeURL = URL(string: "ftp://example.com/recipe")
+        XCTAssertNil(RecipeLibraryLink.url(for: recipe), "Non-web schemes are not opened")
+
+        recipe.recipeURL = URL(string: "file:///tmp/recipe.html")
+        XCTAssertNil(RecipeLibraryLink.url(for: recipe))
+    }
+
     // MARK: - Navigation
 
     func testNavigationWrapsAroundInBothDirections() {

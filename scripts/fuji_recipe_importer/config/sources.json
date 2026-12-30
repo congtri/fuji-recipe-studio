@@ -1,0 +1,41 @@
+{
+  "base_url": "https://fujixweekly.com",
+  "index_url": "https://fujixweekly.com/recipes/",
+  "categories": {
+    "x-trans-vi": [
+      "/fujifilm-x-trans-vi-recipes/"
+    ],
+    "x-trans-v": [
+      "/fujifilm-x-trans-v-recipes/"
+    ],
+    "x-trans-iv": [
+      "/fujifilm-x-trans-iv-recipes/"
+    ],
+    "x-trans-iii": [
+      "/fujifilm-x-trans-iii-recipes/"
+    ],
+    "x-trans-ii": [
+      "/fujifilm-x-trans-ii-recipes/"
+    ],
+    "x-trans-i": [
+      "/fujifilm-x-trans-i-recipes/"
+    ],
+    "exr-cmos": [
+      "/fujifilm-exr-cmos-film-simulation-recipes/"
+    ],
+    "bayer": [
+      "/fujifilm-bayer-recipes/"
+    ],
+    "gfx": [
+      "/fujifilm-gfx-recipes/"
+    ],
+    "full-spectrum-ir": [
+      "/full-spectrum-recipes/"
+    ]
+  },
+  "request": {
+    "timeout_seconds": 25,
+    "delay_seconds": 1.0,
+    "user_agent": "FujiRecipeImporter/0.1 (personal archival use; contact: configure-me)"
+  }
+}

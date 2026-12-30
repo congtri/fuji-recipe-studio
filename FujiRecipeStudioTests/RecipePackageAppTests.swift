@@ -310,6 +310,60 @@ final class RecipePackageAppTests: XCTestCase {
         XCTAssertEqual(try TestPackageToolbox.recipeJSON(in: storedBAfter)["cover_photo_id"] as? String, "sample_02")
     }
 
+    // MARK: - Recipe links
+
+    func testImportedPackageAndDuplicatePreserveRecipeURL() throws {
+        let sourceDir = makeDirectory("LinkSource")
+        let targetDir = makeDirectory("LinkTarget")
+        let service = TestPackageToolbox.makeService(root: sourceDir)
+        var recipe = TestPackageToolbox.makeRecipe(name: "Linked Package Recipe")
+        let sourceURL = URL(string: "https://fujixweekly.com/2020/05/27/my-fujifilm-x100v-kodachrome-64-film-simulation-recipe/")!
+        recipe.recipeURL = sourceURL
+        let saved = try service.save(recipe: recipe, assets: RecipeAssets(recipeID: recipe.id))
+
+        let state = makeState(directory: targetDir)
+        state.importRecipe(from: saved.packageURL)
+        XCTAssertNil(state.importErrorMessage)
+        XCTAssertEqual(state.currentRecipe.recipeURL, sourceURL)
+
+        let copy = state.duplicate(state.currentRecipe)
+        XCTAssertEqual(copy.recipeURL, sourceURL, "Duplicating a recipe keeps its source link")
+        XCTAssertEqual(state.recipes.first(where: { $0.id == copy.id })?.recipeURL, sourceURL)
+    }
+
+    func testLegacyJSONImportPreservesRecipeURLAndAllowsMissingURL() throws {
+        let directory = makeDirectory()
+        let state = makeState(directory: directory)
+        let sourceURL = "https://fujixweekly.com/2020/05/27/my-fujifilm-x100v-kodachrome-64-film-simulation-recipe/"
+
+        let linkedJSON = """
+        {
+          "name": "Legacy Linked Recipe",
+          "filmSimulation": "Classic Chrome",
+          "recipe_url": "\(sourceURL)"
+        }
+        """
+        let linkedFile = sourceFile(Data(linkedJSON.utf8), name: "linked.json", in: directory)
+        state.importRecipe(from: linkedFile)
+        XCTAssertNil(state.importErrorMessage)
+        XCTAssertEqual(state.currentRecipe.name, "Legacy Linked Recipe")
+        XCTAssertEqual(state.currentRecipe.recipeURL?.absoluteString, sourceURL)
+        XCTAssertEqual(state.recipes.first(where: { $0.name == "Legacy Linked Recipe" })?.recipeURL?.absoluteString, sourceURL)
+
+        let plainJSON = """
+        {
+          "name": "Legacy Plain Recipe",
+          "filmSimulation": "Velvia / Vivid"
+        }
+        """
+        let plainFile = sourceFile(Data(plainJSON.utf8), name: "plain.json", in: directory)
+        state.importRecipe(from: plainFile)
+        XCTAssertNil(state.importErrorMessage)
+        XCTAssertEqual(state.currentRecipe.name, "Legacy Plain Recipe")
+        XCTAssertNil(state.currentRecipe.recipeURL)
+        XCTAssertEqual(state.recipes.first(where: { $0.name == "Legacy Plain Recipe" })?.recipeURL, nil)
+    }
+
     // MARK: - Legacy reference image adoption
 
     func testLegacyReferenceImageIsAdoptedAsFirstSamplePhotoOnSave() throws {

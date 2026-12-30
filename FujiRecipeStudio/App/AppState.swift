@@ -1146,7 +1146,8 @@ final class AppState {
             referenceImageID: copiedReferenceID,
             previewMode: base.previewMode,
             coverPhotoID: base.coverPhotoID,
-            isFavorite: base.isFavorite
+            isFavorite: base.isFavorite,
+            recipeURL: base.recipeURL
         )
         // Sample photos and thumbnail are copied as files, so no recompression
         // or thumbnail regeneration happens for the duplicate.

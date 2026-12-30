@@ -15,3 +15,11 @@ xcuserdata/
 __pycache__/
 *.pyc
 .swiftpm/
+
+# Fuji recipe importer local environment, generated packages and test/build output
+/scripts/fuji_recipe_importer/.venv/
+/scripts/fuji_recipe_importer/output/
+/scripts/fuji_recipe_importer/.pytest_cache/
+/scripts/fuji_recipe_importer/src/*.egg-info/
+/scripts/fuji_recipe_importer/build/
+/scripts/fuji_recipe_importer/dist/

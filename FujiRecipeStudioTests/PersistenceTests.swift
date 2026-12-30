@@ -174,6 +174,47 @@ final class PersistenceTests: XCTestCase {
         XCTAssertFalse(plain.isFavorite)
     }
 
+    func testRecipeURLCodableRoundTripAndLegacyCompatibility() throws {
+        let legacyJSON = """
+        {
+          "name": "Legacy",
+          "filmSimulation": "Classic Chrome",
+          "parameters": {},
+          "createdAt": "2026-01-02T03:04:05Z",
+          "updatedAt": "2026-01-02T03:04:05Z",
+          "cameraModel": "xt4"
+        }
+        """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let legacy = try decoder.decode(Recipe.self, from: Data(legacyJSON.utf8))
+        XCTAssertNil(legacy.recipeURL, "Recipes saved before recipe_url existed decode without a link")
+
+        let sourceURL = URL(string: "https://fujixweekly.com/2024/10/31/fujifilm-negative-fujifilm-x-t5-x-trans-v-film-simulation-recipe/")!
+        let linked = Recipe(name: "Linked", recipeURL: sourceURL)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let encoded = try encoder.encode(linked)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        XCTAssertEqual(object["recipe_url"] as? String, sourceURL.absoluteString)
+        let decoded = try decoder.decode(Recipe.self, from: encoded)
+        XCTAssertEqual(decoded.recipeURL, sourceURL)
+
+        let plain = try decoder.decode(Recipe.self, from: try encoder.encode(Recipe(name: "Plain")))
+        XCTAssertNil(plain.recipeURL)
+
+        let invalidJSON = """
+        {
+          "name": "Bad Link",
+          "filmSimulation": "Classic Chrome",
+          "parameters": {},
+          "recipe_url": "file:///tmp/recipe.html"
+        }
+        """
+        let invalid = try decoder.decode(Recipe.self, from: Data(invalidJSON.utf8))
+        XCTAssertNil(invalid.recipeURL, "Only absolute http/https recipe links are accepted")
+    }
+
     func testRecipeStoreSavesCopiesAndDeletesReferenceImages() throws {
         let directory = makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

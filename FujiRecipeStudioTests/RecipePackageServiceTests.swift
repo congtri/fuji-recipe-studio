@@ -90,6 +90,30 @@ final class RecipePackageServiceTests: XCTestCase {
         XCTAssertEqual(loaded.schemaVersion, 1)
     }
 
+    func testSaveAndLoadRecipePreservesOptionalRecipeURL() throws {
+        let workspace = makeWorkspace()
+        let service = TestPackageToolbox.makeService(root: workspace.root)
+        var recipe = TestPackageToolbox.makeRecipe(name: "Linked Recipe")
+        let sourceURL = URL(string: "https://fujixweekly.com/2024/10/31/fujifilm-negative-fujifilm-x-t5-x-trans-v-film-simulation-recipe/")!
+        recipe.recipeURL = sourceURL
+
+        let result = try service.save(recipe: recipe, assets: RecipeAssets(recipeID: recipe.id))
+        let packageData = try bytes(of: result.packageURL)
+        let recipeObject = try TestPackageToolbox.recipeJSON(in: packageData)
+        XCTAssertEqual(recipeObject["recipe_url"] as? String, sourceURL.absoluteString)
+
+        let loaded = try service.load(from: result.packageURL)
+        XCTAssertEqual(loaded.recipe.recipeURL, sourceURL)
+        XCTAssertEqual(loaded.recipe, result.recipe)
+
+        // A recipe without a link omits recipe_url and still loads cleanly.
+        let plain = TestPackageToolbox.makeRecipe(name: "Plain Recipe")
+        let plainResult = try service.save(recipe: plain, assets: RecipeAssets(recipeID: plain.id))
+        let plainObject = try TestPackageToolbox.recipeJSON(in: try bytes(of: plainResult.packageURL))
+        XCTAssertNil(plainObject["recipe_url"])
+        XCTAssertNil(try service.load(from: plainResult.packageURL).recipe.recipeURL)
+    }
+
     func testSaveAndLoadRecipePreservesColorTemperatureKelvin() throws {
         let workspace = makeWorkspace()
         let service = TestPackageToolbox.makeService(root: workspace.root)

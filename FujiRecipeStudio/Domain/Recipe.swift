@@ -36,6 +36,10 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
     /// Whether the user starred this recipe. Favorite recipes are listed first
     /// in the Recipe Library. Legacy recipes without the field default to `false`.
     var isFavorite: Bool
+    /// Optional link to the original article for this recipe. Imported recipes
+    /// carry the canonical source URL; recipes saved before this field existed
+    /// decode with `nil`.
+    var recipeURL: URL?
 
     init(
         id: UUID = UUID(),
@@ -48,7 +52,8 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         referenceImageID: UUID? = nil,
         previewMode: PreviewMode = .reference,
         coverPhotoID: String? = nil,
-        isFavorite: Bool = false
+        isFavorite: Bool = false,
+        recipeURL: URL? = nil
     ) {
         self.id = id
         self.name = name
@@ -61,12 +66,14 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         self.previewMode = previewMode
         self.coverPhotoID = coverPhotoID
         self.isFavorite = isFavorite
+        self.recipeURL = recipeURL
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, filmSimulation, parameters, createdAt, updatedAt, cameraModel, referenceImageID, previewMode
         case coverPhotoID = "cover_photo_id"
         case isFavorite
+        case recipeURL = "recipe_url"
     }
 
     /// Older builds may have used the camelCase key; accept both when reading.
@@ -100,6 +107,23 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         }
         // Missing `isFavorite` (legacy recipes and older packages) means not starred.
         isFavorite = (try? c.decodeIfPresent(Bool.self, forKey: .isFavorite)) ?? false
+        // Missing `recipe_url` (legacy recipes and older packages) means no link.
+        let rawRecipeURL = try? c.decodeIfPresent(String.self, forKey: .recipeURL)
+        recipeURL = Self.validExternalURL(rawRecipeURL)
+    }
+
+    /// Only absolute http/https URLs are accepted for the external recipe link.
+    static func validExternalURL(_ value: String?) -> URL? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty,
+              let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = url.host,
+              !host.isEmpty else {
+            return nil
+        }
+        return url
     }
 
     /// Encodes `cover_photo_id` explicitly, including `null` when the recipe
@@ -117,6 +141,9 @@ struct Recipe: Identifiable, Codable, Equatable, Sendable {
         try c.encode(previewMode, forKey: .previewMode)
         try c.encode(coverPhotoID, forKey: .coverPhotoID)
         try c.encode(isFavorite, forKey: .isFavorite)
+        if let recipeURL {
+            try c.encode(recipeURL.absoluteString, forKey: .recipeURL)
+        }
     }
 
     func value(for key: ParameterKey) -> ParameterValue {

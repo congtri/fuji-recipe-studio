@@ -1021,6 +1021,23 @@
         }
       }
     },
+    "library.openSource": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open original recipe in browser"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở công thức gốc trong trình duyệt"
+          }
+        }
+      }
+    },
     "library.pageIndicator": {
       "extractionState": "manual",
       "localizations": {
