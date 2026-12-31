@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// Editor column layout. The Recipe settings column is 30% narrower than the
 /// original concept layout; the freed width expands the left column.
@@ -239,6 +240,11 @@ private struct RecipeSettingsPanel: View {
                     .padding(.vertical, compact ? 8 : 12)
                 additionalSettingsSection
                 Spacer(minLength: compact ? 6 : 8)
+                RecipeLinkRow(
+                    urlString: appState.currentRecipe.recipeURL?.absoluteString ?? "",
+                    recipeID: appState.currentRecipe.id,
+                    onCommit: { appState.setRecipeURL($0) }
+                )
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -265,6 +271,7 @@ private struct RecipeSettingsPanel: View {
             HStack(alignment: .top, spacing: 14) {
                 AdditionalSettingValue(
                     label: L("editor.additionalSettings.iso"),
+                    tooltipKey: "tooltip.additionalISO",
                     value: setting.isoSetting,
                     recipeID: appState.currentRecipe.id,
                     identifier: "editor.additionalSettings.isoSetting",
@@ -272,6 +279,7 @@ private struct RecipeSettingsPanel: View {
                 )
                 AdditionalSettingValue(
                     label: L("editor.additionalSettings.exposureCompensation"),
+                    tooltipKey: "tooltip.additionalExposureCompensation",
                     value: setting.exposureCompensation,
                     recipeID: appState.currentRecipe.id,
                     identifier: "editor.additionalSettings.exposureCompensation",
@@ -377,6 +385,7 @@ private struct RecipeSettingsPanel: View {
 /// Escape cancels.
 private struct AdditionalSettingValue: View {
     let label: String
+    let tooltipKey: String
     let value: String
     let recipeID: UUID
     let identifier: String
@@ -389,10 +398,7 @@ private struct AdditionalSettingValue: View {
     var body: some View {
         let displayedValue = value.isEmpty ? L("editor.additionalSettings.notSet") : value
         VStack(alignment: .leading, spacing: 2) {
-            Text(label)
-                .font(.controlLabel)
-                .foregroundStyle(Color.textPrimary)
-                .lineLimit(1)
+            TooltipLabel(text: label, tooltipKey: tooltipKey)
             if isEditing {
                 TextField("", text: $draft)
                     .textFieldStyle(.plain)
@@ -433,6 +439,11 @@ private struct AdditionalSettingValue: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            if isEditing {
+                ClickOutsideMonitor { commit() }
+            }
+        }
         .onChange(of: recipeID) { _, _ in cancel() }
     }
 
@@ -455,5 +466,185 @@ private struct AdditionalSettingValue: View {
         isEditing = false
         fieldFocused = false
         draft = value
+    }
+}
+
+/// Recipe source link row. Double-clicking the value edits it inline in the
+/// same way as the manual ISO and exposure compensation values.
+private struct RecipeLinkRow: View {
+    let urlString: String
+    let recipeID: UUID
+    let onCommit: (String) -> Void
+
+    @State private var isEditing = false
+    @State private var draft = ""
+    @FocusState private var fieldFocused: Bool
+
+    var body: some View {
+        let hasLink = !urlString.isEmpty
+        let displayedValue = hasLink ? urlString : L("editor.additionalSettings.notSet")
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(L("editor.additionalSettings.linkLabel"))
+                .font(.controlLabel)
+                .foregroundStyle(Color.textPrimary)
+                .lineLimit(1)
+            if isEditing {
+                TextField("", text: $draft)
+                    .textFieldStyle(.plain)
+                    .font(.controlValue)
+                    .foregroundStyle(Color.textPrimary)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+                    .background(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(Color.controlBg)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .stroke(Color.accent.opacity(0.75), lineWidth: 1)
+                    )
+                    .focused($fieldFocused)
+                    .onSubmit { commit() }
+                    .onExitCommand { cancel() }
+                    .onAppear { fieldFocused = true }
+                    .onChange(of: fieldFocused) { _, focused in
+                        if !focused, isEditing { commit() }
+                    }
+                    .accessibilityLabel(Text(L("editor.additionalSettings.linkLabel")))
+                    .accessibilityIdentifier("editor.recipeLink.field")
+            } else {
+                Text(displayedValue)
+                    .font(.controlValue)
+                    .foregroundStyle(hasLink ? Color.textSecondary : Color.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(2)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { beginEditing() }
+                    .help(L("editor.additionalSettings.editHelp"))
+                    .accessibilityIdentifier("editor.recipeLink")
+                    .accessibilityLabel(Text(L("editor.additionalSettings.linkLabel")))
+                    .accessibilityValue(Text(displayedValue))
+                    .accessibilityHint(Text(L("editor.additionalSettings.editHelp")))
+                    .contextMenu {
+                        if let url = URL(string: urlString) {
+                            Button(L("editor.additionalSettings.openLink")) {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                    }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            if isEditing {
+                ClickOutsideMonitor { commit() }
+            }
+        }
+        .onChange(of: recipeID) { _, _ in cancel() }
+    }
+
+    private func beginEditing() {
+        draft = urlString
+        isEditing = true
+    }
+
+    private func commit() {
+        guard isEditing else { return }
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        isEditing = false
+        fieldFocused = false
+        if trimmed != urlString {
+            onCommit(trimmed)
+        }
+    }
+
+    private func cancel() {
+        isEditing = false
+        fieldFocused = false
+        draft = urlString
+    }
+}
+
+/// Reports mouse clicks outside the active text field so inline editing also
+/// commits when the user clicks empty space or another non-focusable view.
+private struct ClickOutsideMonitor: NSViewRepresentable {
+    let onOutsideClick: () -> Void
+
+    func makeNSView(context: Context) -> MonitorView {
+        let view = MonitorView()
+        view.onOutsideClick = onOutsideClick
+        return view
+    }
+
+    func updateNSView(_ nsView: MonitorView, context: Context) {
+        nsView.onOutsideClick = onOutsideClick
+    }
+
+    final class MonitorView: NSView {
+        var onOutsideClick: (() -> Void)?
+        private var monitor: Any?
+        private var isHandlingClick = false
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil {
+                installMonitor()
+            } else {
+                removeMonitor()
+            }
+        }
+
+        private func installMonitor() {
+            guard monitor == nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+                self?.handle(event)
+                return event
+            }
+        }
+
+        private func removeMonitor() {
+            if let monitor {
+                NSEvent.removeMonitor(monitor)
+            }
+            monitor = nil
+        }
+
+        private func handle(_ event: NSEvent) {
+            guard !isHandlingClick, let window, event.window === window else { return }
+            let editor = window.firstResponder as? NSTextView
+            let field = (editor?.delegate as? NSTextField)
+                ?? ancestor(of: editor, type: NSTextField.self)
+            let point = window.contentView?.convert(event.locationInWindow, from: nil)
+                ?? event.locationInWindow
+            let hit = window.contentView?.hitTest(point)
+            if let editor, let hit, hit === editor || hit.isDescendant(of: editor) {
+                return
+            }
+            if let field, let hit, hit === field || hit.isDescendant(of: field) {
+                return
+            }
+            isHandlingClick = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.onOutsideClick?()
+                self.isHandlingClick = false
+            }
+        }
+
+        private func ancestor<T: NSView>(of view: NSView?, type: T.Type) -> T? {
+            var current = view?.superview
+            while let candidate = current {
+                if let match = candidate as? T { return match }
+                current = candidate.superview
+            }
+            return nil
+        }
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if newWindow == nil {
+                removeMonitor()
+            }
+            super.viewWillMove(toWindow: newWindow)
+        }
     }
 }

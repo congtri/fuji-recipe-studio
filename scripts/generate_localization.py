@@ -44,6 +44,8 @@ T = {
         "Bù phơi sáng",
     ),
     "editor.additionalSettings.iso": ("ISO", "ISO"),
+    "editor.additionalSettings.linkLabel": ("Link:", "Liên kết:"),
+    "editor.additionalSettings.openLink": ("Open Link", "Mở liên kết"),
     "editor.additionalSettings.manual": (
         "Set manually on the camera (dial or menu)",
         "Đặt thủ công trên máy ảnh (vòng xoay hoặc menu)",
@@ -222,6 +224,14 @@ T = {
     "tooltip.smoothSkin": (
         "Softens skin tone and texture for portraits.",
         "Làm mềm tông da và kết cấu da cho ảnh chân dung.",
+    ),
+    "tooltip.additionalISO": (
+        "The ISO setting for this recipe. Set it manually on the camera with its dial or menu; the app does not write ISO. Double-click the value to edit.",
+        "Thiết lập ISO cho công thức này. Đặt thủ công trên máy ảnh bằng vòng xoay hoặc menu; ứng dụng không ghi ISO. Nháy đúp vào giá trị để chỉnh sửa.",
+    ),
+    "tooltip.additionalExposureCompensation": (
+        "The exposure compensation for this recipe. Set it manually on the camera with its dial or menu; the app does not write it. Double-click the value to edit.",
+        "Bù phơi sáng cho công thức này. Đặt thủ công trên máy ảnh bằng vòng xoay hoặc menu; ứng dụng không ghi giá trị này. Nháy đúp vào giá trị để chỉnh sửa.",
     ),
 
     # WB notes

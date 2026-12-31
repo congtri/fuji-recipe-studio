@@ -485,6 +485,37 @@ final class AppStateTests: XCTestCase {
         XCTAssertTrue(state.isDirty)
     }
 
+    @MainActor
+    func testEditingRecipeLinkMarksDirtyValidatesAndIsUndoable() {
+        let (state, _) = makeState()
+        let undo = makeUndoManager()
+        state.attachUndoManager(undo)
+        XCTAssertNil(state.currentRecipe.recipeURL)
+        XCTAssertFalse(state.isDirty)
+
+        undo.beginUndoGrouping()
+        state.setRecipeURL("https://fujixweekly.com/recipe/")
+        undo.endUndoGrouping()
+        XCTAssertEqual(state.currentRecipe.recipeURL?.absoluteString, "https://fujixweekly.com/recipe/")
+        XCTAssertTrue(state.isDirty)
+
+        // Invalid links are ignored and keep the previous value.
+        state.setRecipeURL("file:///tmp/recipe.html")
+        XCTAssertEqual(state.currentRecipe.recipeURL?.absoluteString, "https://fujixweekly.com/recipe/")
+
+        undo.undo()
+        XCTAssertNil(state.currentRecipe.recipeURL)
+        XCTAssertFalse(state.isDirty)
+        undo.redo()
+        XCTAssertEqual(state.currentRecipe.recipeURL?.absoluteString, "https://fujixweekly.com/recipe/")
+
+        undo.beginUndoGrouping()
+        state.setRecipeURL("   ")
+        undo.endUndoGrouping()
+        XCTAssertNil(state.currentRecipe.recipeURL)
+        XCTAssertFalse(state.isDirty)
+    }
+
     // MARK: - Profiles
 
     func testSettingDefaultProfileClearsAllOthers() {

@@ -535,6 +535,36 @@ final class AppState {
         setParameter(.wbShift, to: .wbShift(r: min(max(r, -9), 9), b: min(max(b, -9), 9)))
     }
 
+    /// Updates the recipe's optional source link. Empty text clears the link;
+    /// non-empty text must be a valid absolute http/https URL.
+    func setRecipeURL(_ value: String) {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let newURL: URL?
+        if trimmed.isEmpty {
+            newURL = nil
+        } else {
+            guard let valid = Recipe.validExternalURL(trimmed) else { return }
+            newURL = valid
+        }
+        applyRecipeURL(newURL)
+    }
+
+    private func applyRecipeURL(_ url: URL?) {
+        let old = currentRecipe.recipeURL
+        guard old != url else { return }
+        if let undoManager {
+            undoManager.registerUndo(withTarget: self) { target in
+                MainActor.assumeIsolated {
+                    target.applyRecipeURL(old)
+                }
+            }
+            undoManager.setActionName(LF("undo.action.parameter", L("editor.additionalSettings.linkLabel")))
+        }
+        coalescer.reset()
+        currentRecipe.recipeURL = url
+        recomputeDirty()
+    }
+
     /// Updates the informational ISO text shown in the Recipe Editor. This is
     /// manual camera guidance, not a parameter sent to the camera.
     func setAdditionalISOSetting(_ value: String) {
