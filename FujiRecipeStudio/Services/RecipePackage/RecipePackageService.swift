@@ -387,6 +387,24 @@ struct RecipePackageService: Sendable {
         )
     }
 
+    /// Builds and validates a self-contained package and writes it to
+    /// `destination` without touching the managed package or asset store.
+    /// Used for backups of camera slots that are not recipes in the library.
+    @discardableResult
+    func writeStandalonePackage(recipe: Recipe, to destination: URL) throws -> Int {
+        let prepared = try preparePackage(recipe: recipe, assets: RecipeAssets(recipeID: recipe.id))
+        var isDirectory: ObjCBool = false
+        if FileManager.default.fileExists(atPath: destination.path, isDirectory: &isDirectory), isDirectory.boolValue {
+            throw RecipePackageError.saveFailed
+        }
+        do {
+            try writeExportData(prepared.packageData, to: destination)
+        } catch {
+            throw RecipePackageError.saveFailed
+        }
+        return prepared.packageData.count
+    }
+
     /// Saves the recipe and also writes a copy of the validated package to a
     /// user-selected destination. The package is validated in memory before
     /// anything is written. Existing destinations are replaced atomically via

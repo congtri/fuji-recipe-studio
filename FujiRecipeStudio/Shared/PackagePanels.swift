@@ -48,6 +48,31 @@ enum PackagePanels {
         return url
     }
 
+    /// Folder chooser used by the camera recipe backup. The caller writes one
+    /// `.frecipe` package per non-empty C1–C7 slot into the selected folder.
+    static func chooseBackupFolder(completion: @escaping @MainActor (URL?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.title = L("transfer.backupFolderTitle")
+        panel.message = L("transfer.backupFolderMessage")
+        panel.prompt = L("transfer.backupFolderPrompt")
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+
+        let handleSelection: (NSApplication.ModalResponse) -> Void = { response in
+            let chosen = response == .OK ? panel.url : nil
+            Task { @MainActor in
+                completion(chosen)
+            }
+        }
+        if let window = NSApp.keyWindow ?? NSApp.mainWindow {
+            panel.beginSheetModal(for: window, completionHandler: handleSelection)
+        } else {
+            handleSelection(panel.runModal())
+        }
+    }
+
     /// Open panel used by File > Open…: accepts `.frecipe` packages, `.zip`
     /// archives and legacy recipe JSON files. The importer validates content.
     static func chooseRecipeToOpen() -> URL? {

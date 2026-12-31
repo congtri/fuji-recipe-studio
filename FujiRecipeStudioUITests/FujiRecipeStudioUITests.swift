@@ -1079,6 +1079,8 @@ final class FujiRecipeStudioUITests: XCTestCase {
         element("sidebar.transfer").click()
         waitFor(element("transfer.readButton"))
         XCTAssertFalse(element("transfer.readButton").isEnabled, "Read from camera is disabled while disconnected")
+        waitFor(element("transfer.backupButton"))
+        XCTAssertFalse(element("transfer.backupButton").isEnabled, "Back up recipes is disabled while disconnected")
 
         // Click the disconnected pill → reconnect.
         element("toolbar.connectionPill").click()
@@ -1087,6 +1089,7 @@ final class FujiRecipeStudioUITests: XCTestCase {
             "Clicking the pill again should reconnect, got '\(text("toolbar.connectionPill"))'"
         )
         XCTAssertTrue(waitUntil(timeout: 5) { self.element("transfer.readButton").isEnabled })
+        XCTAssertTrue(waitUntil(timeout: 5) { self.element("transfer.backupButton").isEnabled })
     }
 
     func testReadFromCameraUpdatesAllSlots() {

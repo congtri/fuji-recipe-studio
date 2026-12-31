@@ -294,6 +294,30 @@ T = {
         "All settings are supported by this camera model.",
         "Tất cả thiết lập đều được dòng máy ảnh này hỗ trợ.",
     ),
+    "transfer.backupButton": ("Back up recipes", "Sao lưu công thức"),
+    "transfer.backupFolderMessage": (
+        "Choose a folder to save all non-empty C1–C7 recipes as .frecipe packages.",
+        "Chọn thư mục để lưu tất cả công thức C1–C7 đang có thành tệp .frecipe.",
+    ),
+    "transfer.backupFolderPrompt": ("Back Up Here", "Sao lưu vào đây"),
+    "transfer.backupFolderTitle": ("Back up camera recipes", "Sao lưu công thức từ máy ảnh"),
+    "transfer.backupHelp": (
+        "Save every recipe in C1–C7 on the camera as .frecipe files in a selected folder",
+        "Lưu mọi công thức trong C1–C7 trên máy ảnh thành tệp .frecipe vào thư mục được chọn",
+    ),
+    "transfer.backupInProgress": (
+        "Reading camera recipes and backing them up…",
+        "Đang đọc và sao lưu công thức từ máy ảnh…",
+    ),
+    "transfer.backupNoRecipes": (
+        "No recipes found on the camera to back up.",
+        "Không tìm thấy công thức nào trên máy ảnh để sao lưu.",
+    ),
+    "transfer.backupSuccess": (
+        "Backed up %ld camera recipes as .frecipe files.",
+        "Đã sao lưu %ld công thức từ máy ảnh thành tệp .frecipe.",
+    ),
+    "transfer.backingUp": ("Backing up…", "Đang sao lưu…"),
     "transfer.cameraSkippedFormat": (
         "Skipped by camera: %@.",
         "Máy ảnh bỏ qua: %@.",

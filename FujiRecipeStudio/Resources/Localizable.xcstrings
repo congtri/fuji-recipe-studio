@@ -5118,6 +5118,159 @@
         }
       }
     },
+    "transfer.backingUp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backing up…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang sao lưu…"
+          }
+        }
+      }
+    },
+    "transfer.backupButton": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back up recipes"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sao lưu công thức"
+          }
+        }
+      }
+    },
+    "transfer.backupFolderMessage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a folder to save all non-empty C1–C7 recipes as .frecipe packages."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn thư mục để lưu tất cả công thức C1–C7 đang có thành tệp .frecipe."
+          }
+        }
+      }
+    },
+    "transfer.backupFolderPrompt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back Up Here"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sao lưu vào đây"
+          }
+        }
+      }
+    },
+    "transfer.backupFolderTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back up camera recipes"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sao lưu công thức từ máy ảnh"
+          }
+        }
+      }
+    },
+    "transfer.backupHelp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save every recipe in C1–C7 on the camera as .frecipe files in a selected folder"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu mọi công thức trong C1–C7 trên máy ảnh thành tệp .frecipe vào thư mục được chọn"
+          }
+        }
+      }
+    },
+    "transfer.backupInProgress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading camera recipes and backing them up…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang đọc và sao lưu công thức từ máy ảnh…"
+          }
+        }
+      }
+    },
+    "transfer.backupNoRecipes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recipes found on the camera to back up."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không tìm thấy công thức nào trên máy ảnh để sao lưu."
+          }
+        }
+      }
+    },
+    "transfer.backupSuccess": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backed up %ld camera recipes as .frecipe files."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã sao lưu %ld công thức từ máy ảnh thành tệp .frecipe."
+          }
+        }
+      }
+    },
     "transfer.cameraSkippedFormat": {
       "extractionState": "manual",
       "localizations": {

@@ -1154,6 +1154,96 @@ final class AppStateTests: XCTestCase {
         XCTAssertEqual(reloaded.map { $0.recipe?.name }, state.slots.map { $0.recipe?.name })
     }
 
+    @MainActor
+    func testBackupCameraRecipesWritesNonEmptySlotsAsPackages() async throws {
+        var firstParameters = RecipeParameters()
+        firstParameters.color = 3
+        let first = SlotRecipe(name: "Same Name", filmSimulation: .classicNeg, parameters: firstParameters)
+        let second = SlotRecipe(name: "Same Name", filmSimulation: .acros, parameters: RecipeParameters())
+        let third = SlotRecipe(name: "Bad/Name: Test", filmSimulation: .velvia, parameters: RecipeParameters())
+        let transport = StubCameraTransport(
+            connectionDelay: .zero,
+            initialSlots: [
+                CameraSlot(index: 0, recipe: first),
+                CameraSlot(index: 2, recipe: second),
+                CameraSlot(index: 6, recipe: third)
+            ]
+        )
+        let (state, directory) = makeState(transport: transport, autoConnect: false)
+        let backupFolder = directory.appendingPathComponent("Camera Backup", isDirectory: true)
+        try FileManager.default.createDirectory(at: backupFolder, withIntermediateDirectories: true)
+
+        state.toggleConnection()
+        for _ in 0..<200 where state.connectionState != .connected(model: .xt4) || state.isLoadingCameraData {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(state.connectionState, .connected(model: .xt4))
+
+        let recipesBefore = state.recipes
+        let currentBefore = state.currentRecipe
+        let dirtyBefore = state.isDirty
+
+        await state.backupCameraRecipes(to: backupFolder)
+
+        XCTAssertFalse(state.isBackingUpCameraRecipes)
+        XCTAssertFalse(state.transferStatusIsError)
+        XCTAssertEqual(state.transferStatus, LF("transfer.backupSuccess", 3))
+        XCTAssertEqual(state.recipes, recipesBefore)
+        XCTAssertEqual(state.currentRecipe, currentBefore)
+        XCTAssertEqual(state.isDirty, dirtyBefore)
+        XCTAssertEqual(state.slots[0].recipe?.name, "Same Name")
+        XCTAssertEqual(state.slots[2].recipe?.filmSimulation, .acros)
+        XCTAssertEqual(state.slots[6].recipe?.name, "Bad/Name: Test")
+
+        let packageFiles = try FileManager.default
+            .contentsOfDirectory(at: backupFolder, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == RecipePackageConstants.fileExtension }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        XCTAssertEqual(
+            packageFiles.map(\.lastPathComponent),
+            ["Bad-Name- Test.frecipe", "Same Name 2.frecipe", "Same Name.frecipe"]
+        )
+
+        let loaded = try packageFiles.map { try state.packageService.load(from: $0) }
+        XCTAssertEqual(loaded.map(\.recipe.name).sorted(), ["Bad/Name: Test", "Same Name", "Same Name"])
+        XCTAssertEqual(Set(loaded.map(\.recipe.id)).count, 3)
+        let restoredFirst = try XCTUnwrap(loaded.first(where: { $0.recipe.filmSimulation == .classicNeg }))
+        XCTAssertEqual(restoredFirst.recipe.parameters.color, 3)
+        XCTAssertEqual(restoredFirst.recipe.cameraModel, .xt4)
+        XCTAssertTrue(loaded.allSatisfy { $0.photos.isEmpty })
+
+        state.flushPendingSaves()
+        let reloaded = RecipeStore(directory: directory).loadSlots()
+        XCTAssertEqual(reloaded[0].recipe?.name, "Same Name")
+        XCTAssertEqual(reloaded[2].recipe?.filmSimulation, .acros)
+        XCTAssertEqual(reloaded[6].recipe?.name, "Bad/Name: Test")
+    }
+
+    @MainActor
+    func testBackupCameraRecipesHandlesDisconnectedAndEmptyCamera() async throws {
+        let transport = StubCameraTransport(connectionDelay: .zero, initialSlots: [])
+        let (state, directory) = makeState(transport: transport, autoConnect: false)
+        let backupFolder = directory.appendingPathComponent("Empty Backup", isDirectory: true)
+        try FileManager.default.createDirectory(at: backupFolder, withIntermediateDirectories: true)
+
+        await state.backupCameraRecipes(to: backupFolder)
+        XCTAssertEqual(state.transferStatus, L("error.notConnected"))
+        XCTAssertTrue(state.transferStatusIsError)
+        XCTAssertFalse(state.isBackingUpCameraRecipes)
+
+        state.toggleConnection()
+        for _ in 0..<200 where state.connectionState != .connected(model: .xt4) || state.isLoadingCameraData {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        await state.backupCameraRecipes(to: backupFolder)
+
+        XCTAssertFalse(state.isBackingUpCameraRecipes)
+        XCTAssertEqual(state.transferStatus, L("transfer.backupNoRecipes"))
+        XCTAssertFalse(state.transferStatusIsError)
+        let contents = try FileManager.default.contentsOfDirectory(atPath: backupFolder.path)
+        XCTAssertTrue(contents.isEmpty)
+    }
+
     func testWriteToSlotUpdatesSlotAndStatusWithoutChangingDirtyFlag() async throws {
         let transport = StubCameraTransport(connectionDelay: .zero)
         let (state, _) = makeState(transport: transport)

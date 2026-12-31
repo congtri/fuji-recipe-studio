@@ -150,6 +150,7 @@ final class AppState {
     var transferStatusIsError: Bool = false
     var isReadingCameraSlots: Bool = false
     var isLoadingCameraData: Bool = false
+    var isBackingUpCameraRecipes: Bool = false
     var cameraInfo: CameraInformation?
     var cameraInfoError: String?
     var cameraColorTemperatureCapabilities: ColorTemperatureCapabilities?
@@ -1073,11 +1074,28 @@ final class AppState {
 
     /// Default file name suggested by the export panel.
     var suggestedPackageFileName: String {
-        let trimmed = currentRecipe.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = Self.packageFileBaseName(for: currentRecipe.name)
+        return "\(base).\(RecipePackageConstants.fileExtension)"
+    }
+
+    /// Sanitizes a recipe name for use as a `.frecipe` file name.
+    private static func packageFileBaseName(for name: String, fallback: String = "Recipe") -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let illegal = CharacterSet(charactersIn: "/\\:*?\"<>|\n\r\t")
         let cleaned = trimmed.components(separatedBy: illegal).joined(separator: "-")
-        let base = cleaned.isEmpty ? "Recipe" : cleaned
-        return "\(base).\(RecipePackageConstants.fileExtension)"
+        return cleaned.isEmpty ? fallback : cleaned
+    }
+
+    /// Appends a numeric suffix when two camera slots have the same recipe name.
+    private static func uniquePackageBaseName(_ base: String, used: inout Set<String>) -> String {
+        var candidate = base
+        var suffix = 2
+        while used.contains(candidate.lowercased()) {
+            candidate = "\(base) \(suffix)"
+            suffix += 1
+        }
+        used.insert(candidate.lowercased())
+        return candidate
     }
 
     /// Reset: restores the values from the last save.
@@ -1420,6 +1438,87 @@ final class AppState {
                 self.transferStatus = Self.message(for: error)
                 self.transferStatusIsError = true
             }
+        }
+    }
+
+    /// Asks for a destination folder, then backs up every non-empty C1–C7
+    /// recipe from the connected camera as a standalone `.frecipe` package.
+    func requestCameraRecipeBackup() {
+        guard !isBackingUpCameraRecipes, !isReadingCameraSlots, !isLoadingCameraData else { return }
+        guard isConnected else {
+            transferStatus = L("error.notConnected")
+            transferStatusIsError = true
+            return
+        }
+        PackagePanels.chooseBackupFolder { [weak self] folder in
+            guard let self, let folder else { return }
+            Task { @MainActor in
+                await self.backupCameraRecipes(to: folder)
+            }
+        }
+    }
+
+    /// Reads the camera's custom slots and writes each non-empty recipe as a
+    /// self-contained `.frecipe` package in `folder`. Does not add recipes to
+    /// the library or write any setting to the camera.
+    func backupCameraRecipes(to folder: URL) async {
+        guard !isBackingUpCameraRecipes, !isReadingCameraSlots, !isLoadingCameraData else { return }
+        guard isConnected, let model = connectedModel else {
+            transferStatus = L("error.notConnected")
+            transferStatusIsError = true
+            return
+        }
+        isBackingUpCameraRecipes = true
+        transferStatus = L("transfer.backupInProgress")
+        transferStatusIsError = false
+        defer { isBackingUpCameraRecipes = false }
+
+        let didStart = folder.startAccessingSecurityScopedResource()
+        defer { if didStart { folder.stopAccessingSecurityScopedResource() } }
+
+        do {
+            let read = try await transport.readSlots()
+            slots = CameraSlot.normalized(read)
+            scheduleSaveSlots()
+
+            let occupied = slots.compactMap { slot -> (CameraSlot, SlotRecipe)? in
+                guard let recipe = slot.recipe else { return nil }
+                return (slot, recipe)
+            }
+            guard !occupied.isEmpty else {
+                transferStatus = L("transfer.backupNoRecipes")
+                transferStatusIsError = false
+                return
+            }
+
+            var usedNames = Set<String>()
+            for (slot, slotRecipe) in occupied {
+                let recipeName = slotRecipe.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? slot.title
+                    : slotRecipe.name
+                let base = Self.uniquePackageBaseName(
+                    Self.packageFileBaseName(for: recipeName, fallback: slot.title),
+                    used: &usedNames
+                )
+                let destination = folder.appendingPathComponent(
+                    "\(base).\(RecipePackageConstants.fileExtension)"
+                )
+                let now = Date()
+                let recipe = Recipe(
+                    name: recipeName,
+                    filmSimulation: slotRecipe.filmSimulation,
+                    parameters: slotRecipe.parameters,
+                    createdAt: now,
+                    updatedAt: now,
+                    cameraModel: model
+                )
+                try packageService.writeStandalonePackage(recipe: recipe, to: destination)
+            }
+            transferStatus = LF("transfer.backupSuccess", occupied.count)
+            transferStatusIsError = false
+        } catch {
+            transferStatus = Self.message(for: error)
+            transferStatusIsError = true
         }
     }
 

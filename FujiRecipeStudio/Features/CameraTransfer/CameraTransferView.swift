@@ -167,6 +167,10 @@ private struct TransferDetailPanel: View {
         appState.isReadingCameraSlots || appState.isLoadingCameraData
     }
 
+    private var isBusy: Bool {
+        isReadingOrLoading || appState.isBackingUpCameraRecipes
+    }
+
     var body: some View {
         let slot = selectedSlot
 
@@ -400,9 +404,28 @@ private struct TransferDetailPanel: View {
                     }
                 }
                 .buttonStyle(.appBordered)
-                .disabled(!appState.isConnected || isReadingOrLoading)
+                .disabled(!appState.isConnected || isBusy)
                 .help(L("transfer.readHelp"))
                 .accessibilityIdentifier("transfer.readButton")
+
+                Button {
+                    appState.requestCameraRecipeBackup()
+                } label: {
+                    HStack(spacing: 5) {
+                        if appState.isBackingUpCameraRecipes {
+                            ProgressView()
+                                .controlSize(.mini)
+                        } else {
+                            Image(systemName: "folder.badge.plus")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        Text(L(appState.isBackingUpCameraRecipes ? "transfer.backingUp" : "transfer.backupButton"))
+                    }
+                }
+                .buttonStyle(.appBordered)
+                .disabled(!appState.isConnected || isBusy)
+                .help(L("transfer.backupHelp"))
+                .accessibilityIdentifier("transfer.backupButton")
 
                 Button {
                     appState.requestWriteToSlot(appState.selectedSlotIndex)
@@ -410,7 +433,7 @@ private struct TransferDetailPanel: View {
                     Text(primaryButtonTitle)
                 }
                 .buttonStyle(.appProminent)
-                .disabled(!appState.hasValidWritePlan || isReadingOrLoading)
+                .disabled(!appState.hasValidWritePlan || isBusy)
                 .accessibilityIdentifier("transfer.writeButton")
             }
         }

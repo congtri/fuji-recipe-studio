@@ -684,6 +684,7 @@ On first launch with no files, write the demo recipes, slots, and profiles from 
 - Primary button title: "Write to C<n>" for empty slots, "Overwrite C<n>" for filled slots.
 - Parameter list: from section 9.3, live-updating while visible.
 - The button triggers `writeToSlot`. The status line shows `transferStatus`.
+- "Read from camera" reloads C1–C7 into the slot list. "Back up recipes" asks for a folder, reads the camera's C1–C7 slots, and writes each non-empty slot as a standalone `.frecipe` package (sanitized recipe name, numeric suffix for duplicate names) without adding it to the recipe library or changing the camera.
 
 ### 11.3 Recipe Library
 - Search and film filter, as in 11.1.
